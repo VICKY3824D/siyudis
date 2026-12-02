@@ -62,8 +62,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Master Data — Prodi & Periode Yudisium
     Route::get('/program-studi', [ProgramStudiController::class, 'index']);
     Route::get('/yudisium-events', [YudisiumEventController::class, 'index']);
-    Route::post('/yudisium-events', [YudisiumEventController::class, 'store']);
-    Route::patch('/yudisium-events/{event}', [YudisiumEventController::class, 'update']);
+
 
     // Berita Acara Preview & Export
     Route::get('/berita-acara/{beritaAcara}/preview', [BeritaAcaraPdfController::class, 'preview']);
@@ -76,6 +75,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/pengajuan/{pengajuan}/penilaian', [StafAkademikPengajuanController::class, 'storePenilaian']);
         Route::post('/pengajuan/{pengajuan}/kirim-konfirmasi', [StafAkademikPengajuanController::class, 'kirimKonfirmasi']);
         Route::post('/pengajuan/{pengajuan}/checklist', [StafAkademikPengajuanController::class, 'checklist']);
+
+        Route::post('/yudisium-events', [YudisiumEventController::class, 'store']);
+        Route::patch('/yudisium-events/{event}', [YudisiumEventController::class, 'update']);
 
         Route::post('/berita-acara', [StafAkademikBeritaAcaraController::class, 'store']);
         Route::patch('/berita-acara/{beritaAcara}', [StafAkademikBeritaAcaraController::class, 'update']);
