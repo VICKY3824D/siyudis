@@ -54,6 +54,11 @@ class ProfileController extends Controller
         // Pastikan role_id dan google_id tidak dapat diubah via profile update
         unset($validated['role_id'], $validated['google_id']);
 
+        // Prodi kaprodi menentukan berita acara yang boleh ia setujui, jadi hanya admin yang boleh mengubahnya
+        if ($user->isKaprodi()) {
+            unset($validated['program_studi_id']);
+        }
+
         $user->update($validated);
 
         return response()->json([

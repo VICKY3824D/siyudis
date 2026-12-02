@@ -45,10 +45,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::match(['put', 'patch'], '/user', [ProfileController::class, 'update']);
 
     // Pengajuan Yudisium (Mahasiswa)
-    Route::get('/pengajuan/active-form', [PengajuanYudisiumController::class, 'activeForm']);
-    Route::get('/pengajuan/me', [PengajuanYudisiumController::class, 'me']);
-    Route::post('/pengajuan', [PengajuanYudisiumController::class, 'store']);
-    Route::put('/pengajuan', [PengajuanYudisiumController::class, 'update']);
+    Route::middleware('role:mahasiswa')->group(function () {
+        Route::get('/pengajuan/active-form', [PengajuanYudisiumController::class, 'activeForm']);
+        Route::get('/pengajuan/me', [PengajuanYudisiumController::class, 'me']);
+        Route::post('/pengajuan', [PengajuanYudisiumController::class, 'store']);
+        Route::put('/pengajuan', [PengajuanYudisiumController::class, 'update']);
+    });
 
     // Konfirmasi Data Penilaian (Mahasiswa)
     Route::middleware('role:mahasiswa')->prefix('pengajuan/me')->group(function () {
@@ -62,7 +64,6 @@ Route::middleware('auth:sanctum')->group(function () {
     // Master Data — Prodi & Periode Yudisium
     Route::get('/program-studi', [ProgramStudiController::class, 'index']);
     Route::get('/yudisium-events', [YudisiumEventController::class, 'index']);
-
 
     // Berita Acara Preview & Export
     Route::get('/berita-acara/{beritaAcara}/preview', [BeritaAcaraPdfController::class, 'preview']);
