@@ -74,6 +74,10 @@ class StafAkademikPengajuanController extends Controller
 
     /**
      * Input/update 9 data penilaian (upsert).
+     *
+     * Pengajuan yang sudah dikonfirmasi mahasiswa hanya bisa diubah jika tertahan
+     * karena belum bebas pelanggaran. Statusnya kembali ke checking_akademik agar
+     * mahasiswa mengonfirmasi ulang data yang baru.
      */
     public function storePenilaian(
         StoreDataPenilaianRequest $request,
@@ -81,7 +85,10 @@ class StafAkademikPengajuanController extends Controller
     ): JsonResponse {
         // Validasi status
         $allowedStatuses = ['submitted', 'checking_akademik', 'student_revision_requested'];
-        if (!in_array($pengajuan->status, $allowedStatuses)) {
+        $tertahanPelanggaran = $pengajuan->status === 'confirmed_by_student'
+            && $pengajuan->dataBeritaAcara?->status_bebas_pelanggaran === false;
+
+        if (! in_array($pengajuan->status, $allowedStatuses) && ! $tertahanPelanggaran) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pengajuan dengan status '.$pengajuan->status.' tidak dapat diubah datanya.',
@@ -93,12 +100,12 @@ class StafAkademikPengajuanController extends Controller
         $nilaiLama = $dataLama ? $dataLama->only([
             'ipk', 'persen_nilai_d', 'sks_ditempuh', 'similarity_index',
             'skor_bahasa_inggris', 'sertifikat_level', 'status_judul_pa',
-            'sertifikat_kompetensi', 'status_bebas_pelanggaran'
+            'sertifikat_kompetensi', 'status_bebas_pelanggaran',
         ]) : [];
 
-        $dataBeritaAcara = DB::transaction(function () use ($request, $pengajuan) {
-            // Update status jika dari submitted -> checking_akademik
-            if ($pengajuan->status === 'submitted') {
+        $dataBeritaAcara = DB::transaction(function () use ($request, $pengajuan, $tertahanPelanggaran) {
+            // Update status jika dari submitted / tertahan pelanggaran -> checking_akademik
+            if ($pengajuan->status === 'submitted' || $tertahanPelanggaran) {
                 $pengajuan->update(['status' => 'checking_akademik']);
             }
 
@@ -149,7 +156,7 @@ class StafAkademikPengajuanController extends Controller
     public function kirimKonfirmasi(Request $request, PengajuanYudisium $pengajuan): JsonResponse
     {
         // Validasi sudah ada data penilaian
-        if (!$pengajuan->dataBeritaAcara) {
+        if (! $pengajuan->dataBeritaAcara) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Data penilaian belum diinput, tidak dapat mengirim konfirmasi.',
@@ -158,7 +165,7 @@ class StafAkademikPengajuanController extends Controller
 
         // Validasi status
         $allowedStatuses = ['checking_akademik', 'student_revision_requested', 'waiting_student_confirmation'];
-        if (!in_array($pengajuan->status, $allowedStatuses)) {
+        if (! in_array($pengajuan->status, $allowedStatuses)) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pengajuan dengan status '.$pengajuan->status.' tidak dapat dikirim konfirmasi.',
@@ -207,6 +214,13 @@ class StafAkademikPengajuanController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'Hanya pengajuan dengan status confirmed_by_student yang dapat di-checklist.',
+            ], 409);
+        }
+
+        if ($pengajuan->dataBeritaAcara?->status_bebas_pelanggaran === false) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Mahasiswa belum bebas pelanggaran (misalnya sedang skorsing), pengajuan tidak dapat di-checklist.',
             ], 409);
         }
 
