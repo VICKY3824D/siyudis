@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Models\ProgramStudi;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 
 class ProgramStudiSeeder extends Seeder
 {
@@ -12,29 +12,15 @@ class ProgramStudiSeeder extends Seeder
      */
     public function run(): void
     {
-        $now = now();
+        $daftarProdi = [
+            'Teknologi Rekayasa Perangkat Lunak (TRPL)',
+            'Teknologi Rekayasa Internet (TRI)',
+            'Teknologi Rekayasa Instrumentasi dan Kontrol (TRIK)',
+            'Teknologi Rekayasa Elektro (TRE)',
+        ];
 
-        DB::table('program_studi')->insert([
-            [
-                'nama_prodi' => 'Teknologi Rekayasa Perangkat Lunak (TRPL)',
-                'created_at' => $now,
-                'updated_at' => $now,
-            ],
-            [
-                'nama_prodi' => 'Teknologi Rekayasa Internet (TRI)',
-                'created_at' => $now,
-                'updated_at' => $now,
-            ],
-            [
-                'nama_prodi' => 'Teknologi Rekayasa Instrumentasi dan Kontrol (TRIK)',
-                'created_at' => $now,
-                'updated_at' => $now,
-            ],
-            [
-                'nama_prodi' => 'Teknologi Rekayasa Elektro (TRE)',
-                'created_at' => $now,
-                'updated_at' => $now,
-            ],
-        ]);
+        foreach ($daftarProdi as $namaProdi) {
+            ProgramStudi::query()->firstOrCreate(['nama_prodi' => $namaProdi]);
+        }
     }
 }

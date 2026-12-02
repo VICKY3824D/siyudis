@@ -17,10 +17,10 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             RoleSeeder::class,
+            ProgramStudiSeeder::class,
             FormSeeder::class,
             FormFieldSeeder::class,
         ]);
-        $this->call([ProgramStudiSeeder::class]);
         // User::factory(10)->create();
         //
         //        User::factory()->create([
