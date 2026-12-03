@@ -6,6 +6,7 @@ use App\Models\ProgramStudi;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\YudisiumEvent;
+use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\FormFieldSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -26,6 +27,14 @@ test('form field seeder mengisi seluruh field referensi secara idempoten', funct
     expect(FormField::where('field_name', 'Tautan (Link) Video Presentasi Tugas Akhir')->value('data_type'))->toBe('link')
         ->and(FormField::where('field_name', 'Pas Photo')->value('data_type'))->toBe('image')
         ->and(FormField::where('field_name', 'Transkrip Nilai D3')->value('is_required'))->toBeFalse();
+});
+
+test('database seeder tidak menggandakan program studi walau dijalankan ulang', function () {
+    $this->seed(DatabaseSeeder::class);
+    $this->seed(DatabaseSeeder::class);
+
+    expect(ProgramStudi::count())->toBe(4)
+        ->and(FormField::count())->toBe(25);
 });
 
 test('active form menampilkan aturan wajib prodi TRI dan opsional prodi lain dengan benar', function () {

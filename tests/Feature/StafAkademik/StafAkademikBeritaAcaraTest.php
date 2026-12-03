@@ -74,6 +74,46 @@ test('staf akademik dapat membuat berita acara', function () {
     ]);
 });
 
+test('pengajuan berita acara memakai draft otomatis dan tidak membuat duplikat', function () {
+    $draft = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'nomor_surat' => 'BA/001/2026',
+        'status' => 'draft',
+        'diajukan_by' => $this->superAdmin->id,
+        'diajukan_at' => null,
+    ]);
+    $mahasiswa = User::factory()->create([
+        'role_id' => $this->mahasiswaRole->id,
+        'program_studi_id' => $this->prodi->id,
+    ]);
+    $pengajuan = PengajuanYudisium::factory()->create([
+        'user_id' => $mahasiswa->id,
+        'yudisium_event_id' => $this->event->id,
+        'status' => 'final_checked_akademik',
+    ]);
+
+    $response = $this->actingAs($this->stafAkademik, 'sanctum')
+        ->postJson('/api/staf-akademik/berita-acara', [
+            'yudisium_event_id' => $this->event->id,
+            'program_studi_id' => $this->prodi->id,
+            'pengajuan_ids' => [$pengajuan->id],
+        ]);
+
+    $response->assertCreated()->assertJsonPath('data.id', $draft->id);
+    $this->assertDatabaseCount('berita_acara', 1);
+    $this->assertDatabaseHas('berita_acara', [
+        'id' => $draft->id,
+        'nomor_surat' => 'BA/001/2026',
+        'status' => 'diajukan',
+        'diajukan_by' => $this->stafAkademik->id,
+    ]);
+    $this->assertDatabaseHas('berita_acara_pengajuan', [
+        'berita_acara_id' => $draft->id,
+        'pengajuan_id' => $pengajuan->id,
+    ]);
+});
+
 test('super admin dapat membuat berita acara', function () {
     $mahasiswa = User::factory()->create([
         'role_id' => $this->mahasiswaRole->id,

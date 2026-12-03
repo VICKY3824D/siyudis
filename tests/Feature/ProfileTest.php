@@ -208,6 +208,26 @@ test('user can upload avatar image file', function () {
     Storage::disk('public')->assertExists(str_replace(asset('storage/'), '', $this->user->avatar));
 });
 
+test('kaprodi cannot change own program_studi_id via profile update endpoint', function () {
+    $kaprodi = User::factory()->create([
+        'role_id' => Role::factory()->create(['name' => 'kaprodi'])->id,
+        'program_studi_id' => $this->prodi1->id,
+    ]);
+    Sanctum::actingAs($kaprodi);
+
+    $response = $this->putJson('/api/profile', [
+        'nama' => 'Kaprodi Baru',
+        'program_studi_id' => $this->prodi2->id,
+    ]);
+
+    $response->assertOk();
+    $this->assertDatabaseHas('users', [
+        'id' => $kaprodi->id,
+        'nama' => 'Kaprodi Baru',
+        'program_studi_id' => $this->prodi1->id,
+    ]);
+});
+
 test('role_id cannot be modified via profile update endpoint', function () {
     Sanctum::actingAs($this->user);
 

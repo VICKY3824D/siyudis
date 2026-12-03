@@ -231,6 +231,100 @@ test('staf akademik can checklist pengajuan', function () {
     ]);
 });
 
+test('returns 409 on checklist when mahasiswa is not bebas pelanggaran', function () {
+    Sanctum::actingAs($this->stafAkademik);
+
+    $this->pengajuan->update(['status' => 'confirmed_by_student']);
+    DataBeritaAcaraMahasiswa::factory()->create([
+        'pengajuan_id' => $this->pengajuan->id,
+        'status_bebas_pelanggaran' => false,
+    ]);
+
+    $response = $this->postJson('/api/staf-akademik/pengajuan/'.$this->pengajuan->id.'/checklist');
+
+    $response->assertConflict()
+        ->assertJson([
+            'status' => 'error',
+            'message' => 'Mahasiswa belum bebas pelanggaran (misalnya sedang skorsing), pengajuan tidak dapat di-checklist.',
+        ]);
+
+    $this->assertDatabaseHas('pengajuan_yudisium', [
+        'id' => $this->pengajuan->id,
+        'status' => 'confirmed_by_student',
+        'checked_akademik_by' => null,
+    ]);
+});
+
+test('allows checklist when mahasiswa is bebas pelanggaran', function () {
+    Sanctum::actingAs($this->stafAkademik);
+
+    $this->pengajuan->update(['status' => 'confirmed_by_student']);
+    DataBeritaAcaraMahasiswa::factory()->create([
+        'pengajuan_id' => $this->pengajuan->id,
+        'status_bebas_pelanggaran' => true,
+    ]);
+
+    $response = $this->postJson('/api/staf-akademik/pengajuan/'.$this->pengajuan->id.'/checklist');
+
+    $response->assertOk();
+    expect($this->pengajuan->fresh()->status)->toBe('final_checked_akademik');
+});
+
+test('updates penilaian held by pelanggaran and returns pengajuan to checking_akademik', function () {
+    Sanctum::actingAs($this->stafAkademik);
+
+    $this->pengajuan->update(['status' => 'confirmed_by_student']);
+    DataBeritaAcaraMahasiswa::factory()->create([
+        'pengajuan_id' => $this->pengajuan->id,
+        'status_bebas_pelanggaran' => false,
+    ]);
+
+    $response = $this->putJson('/api/staf-akademik/pengajuan/'.$this->pengajuan->id.'/penilaian', [
+        'ipk' => 3.75,
+        'persen_nilai_d' => 5.50,
+        'sks_ditempuh' => 144,
+        'similarity_index' => 15.25,
+        'skor_bahasa_inggris' => 550,
+        'status_judul_pa' => 'disetujui',
+        'status_bebas_pelanggaran' => true,
+    ]);
+
+    $response->assertOk();
+    $this->assertDatabaseHas('data_berita_acara_mahasiswa', [
+        'pengajuan_id' => $this->pengajuan->id,
+        'status_bebas_pelanggaran' => true,
+    ]);
+    expect($this->pengajuan->fresh()->status)->toBe('checking_akademik');
+});
+
+test('returns 409 on penilaian when confirmed pengajuan is bebas pelanggaran', function () {
+    Sanctum::actingAs($this->stafAkademik);
+
+    $this->pengajuan->update(['status' => 'confirmed_by_student']);
+    DataBeritaAcaraMahasiswa::factory()->create([
+        'pengajuan_id' => $this->pengajuan->id,
+        'ipk' => 3.10,
+        'status_bebas_pelanggaran' => true,
+    ]);
+
+    $response = $this->putJson('/api/staf-akademik/pengajuan/'.$this->pengajuan->id.'/penilaian', [
+        'ipk' => 3.75,
+        'persen_nilai_d' => 5.50,
+        'sks_ditempuh' => 144,
+        'similarity_index' => 15.25,
+        'skor_bahasa_inggris' => 550,
+        'status_judul_pa' => 'disetujui',
+        'status_bebas_pelanggaran' => true,
+    ]);
+
+    $response->assertConflict();
+    $this->assertDatabaseHas('data_berita_acara_mahasiswa', [
+        'pengajuan_id' => $this->pengajuan->id,
+        'ipk' => 3.10,
+    ]);
+    expect($this->pengajuan->fresh()->status)->toBe('confirmed_by_student');
+});
+
 test('cannot checklist when status is not confirmed_by_student', function () {
     Sanctum::actingAs($this->stafAkademik);
 

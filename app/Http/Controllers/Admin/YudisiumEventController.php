@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreYudisiumEventRequest;
 use App\Http\Requests\UpdateYudisiumEventRequest;
+use App\Models\BeritaAcara;
+use App\Models\ProgramStudi;
 use App\Models\YudisiumEvent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class YudisiumEventController extends Controller
 {
@@ -54,14 +57,64 @@ class YudisiumEventController extends Controller
             }
         }
 
-        $event = YudisiumEvent::create($request->validated());
-        $event->load('form:id,nama_form');
+        // Ambil semua prodi berdasarkan kode (TRPL, TRI, TRE, TRIK)
+        $kodeProdi = ['TRPL', 'TRI', 'TRE', 'TRIK'];
+        $programStudi = ProgramStudi::where(function ($query) use ($kodeProdi) {
+            foreach ($kodeProdi as $kode) {
+                $query->orWhere('nama_prodi', 'like', "%({$kode})%");
+            }
+        })->get();
 
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Periode yudisium berhasil dibuat',
-            'data' => $event,
-        ], 201);
+        // Validasi: pastikan 4 prodi ditemukan
+        if ($programStudi->count() !== 4) {
+            $found = $programStudi->pluck('nama_prodi')->toArray();
+            $missing = array_diff($kodeProdi, array_map(function ($nama) {
+                preg_match('/\(([A-Z]+)\)/', $nama, $matches);
+
+                return $matches[1] ?? '';
+            }, $found));
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Tidak dapat membuat periode: program studi tidak lengkap',
+                'missing_prodi' => array_values($missing),
+            ], 422);
+        }
+
+        try {
+            DB::beginTransaction();
+
+            // Buat periode yudisium
+            $event = YudisiumEvent::create($request->validated());
+
+            // Buat 4 BA untuk masing-masing prodi
+            foreach ($programStudi as $prodi) {
+                BeritaAcara::create([
+                    'yudisium_event_id' => $event->id,
+                    'program_studi_id' => $prodi->id,
+                    'periode' => $event->periode,
+                    'status' => 'draft',
+                    'diajukan_by' => $request->user()->id,
+                ]);
+            }
+
+            DB::commit();
+
+            $event->load('form:id,nama_form');
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Periode yudisium berhasil dibuat',
+                'data' => $event,
+            ], 201);
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal membuat periode yudisium: '.$e->getMessage(),
+            ], 500);
+        }
     }
 
     /**

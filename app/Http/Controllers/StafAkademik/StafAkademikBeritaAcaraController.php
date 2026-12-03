@@ -10,7 +10,7 @@ use App\Models\PengajuanYudisium;
 use App\Models\YudisiumEvent;
 use App\Services\PencatatRiwayat;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class StafAkademikBeritaAcaraController extends Controller
 {
@@ -56,16 +56,28 @@ class StafAkademikBeritaAcaraController extends Controller
 
         $event = YudisiumEvent::findOrFail($validated['yudisium_event_id']);
 
-        $beritaAcara = BeritaAcara::create([
-            'yudisium_event_id' => $validated['yudisium_event_id'],
-            'program_studi_id' => $validated['program_studi_id'],
-            'periode' => $event->periode,
-            'status' => 'diajukan',
-            'diajukan_by' => $request->user()->id,
-            'diajukan_at' => now(),
-        ]);
+        $beritaAcara = DB::transaction(function () use ($request, $validated, $event) {
+            // Pakai draft yang dibuat otomatis saat periode dibuat, kalau masih ada
+            $beritaAcara = BeritaAcara::query()
+                ->where('yudisium_event_id', $validated['yudisium_event_id'])
+                ->where('program_studi_id', $validated['program_studi_id'])
+                ->where('status', 'draft')
+                ->lockForUpdate()
+                ->first() ?? new BeritaAcara;
 
-        $beritaAcara->pengajuan()->attach($validated['pengajuan_ids']);
+            $beritaAcara->fill([
+                'yudisium_event_id' => $validated['yudisium_event_id'],
+                'program_studi_id' => $validated['program_studi_id'],
+                'periode' => $event->periode,
+                'status' => 'diajukan',
+                'diajukan_by' => $request->user()->id,
+                'diajukan_at' => now(),
+            ])->save();
+
+            $beritaAcara->pengajuan()->attach($validated['pengajuan_ids']);
+
+            return $beritaAcara;
+        });
 
         $beritaAcara->load(['programStudi']);
         $namaProdi = $beritaAcara->programStudi->nama ?? 'Unknown';

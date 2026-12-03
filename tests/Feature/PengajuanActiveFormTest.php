@@ -101,6 +101,26 @@ test('submit pengajuan ke event yang sedang berlangsung berhasil', function () {
         ->assertCreated();
 });
 
+test('endpoint pengajuan mahasiswa mengembalikan 403 untuk role lain', function (string $roleName) {
+    $event = ($this->buatEvent)('Berlangsung', now()->subDay(), now()->addDays(5));
+    $user = User::factory()->create([
+        'role_id' => Role::factory()->create(['name' => $roleName])->id,
+    ]);
+    $fieldValues = [['form_field_id' => $this->field->id, 'value' => '3.75']];
+
+    $this->actingAs($user, 'sanctum');
+
+    $this->getJson('/api/pengajuan/active-form')->assertForbidden();
+    $this->getJson('/api/pengajuan/me')->assertForbidden();
+    $this->postJson('/api/pengajuan', [
+        'yudisium_event_id' => $event->id,
+        'field_values' => $fieldValues,
+    ])->assertForbidden();
+    $this->putJson('/api/pengajuan', ['field_values' => $fieldValues])->assertForbidden();
+
+    $this->assertDatabaseCount('pengajuan_yudisium', 0);
+})->with(['staf_akademik', 'kaprodi', 'super_admin']);
+
 test('submit pengajuan ke event kedaluwarsa ditolak', function () {
     $event = ($this->buatEvent)('Kedaluwarsa', now()->subDays(10), now()->subDay());
 
