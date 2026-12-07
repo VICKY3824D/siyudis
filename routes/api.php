@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\YudisiumEventController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\BeritaAcaraPdfController;
 use App\Http\Controllers\BeritaAcaraTemplateController;
+use App\Http\Controllers\DosenPembimbingController;
 use App\Http\Controllers\Kadep\KadepBeritaAcaraController;
 use App\Http\Controllers\Kaprodi\KaprodiBeritaAcaraController;
 use App\Http\Controllers\Manit\ManitBeritaAcaraController;
@@ -60,9 +61,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Upload Dokumen
     Route::post('/uploads', [UploadController::class, 'store']);
+    Route::get('/pengajuan-dokumen/{fieldValue}', [UploadController::class, 'show']);
 
     // Master Data — Prodi & Periode Yudisium
     Route::get('/program-studi', [ProgramStudiController::class, 'index']);
+    Route::get('/dosen-pembimbing', [DosenPembimbingController::class, 'index']);
     Route::get('/yudisium-events', [YudisiumEventController::class, 'index']);
 
     // Berita Acara Preview & Export
@@ -121,6 +124,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::apiResource('forms', FormController::class);
 
+        Route::get('forms/{form}/preview', [FormController::class, 'preview']);
         Route::get('forms/{form}/fields', [FormFieldController::class, 'index']);
         Route::post('forms/{form}/fields', [FormFieldController::class, 'store']);
         Route::patch('forms/{form}/fields/{field}', [FormFieldController::class, 'update']);
@@ -128,7 +132,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::apiResource('events', YudisiumEventController::class);
         Route::apiResource('users', AdminUserController::class)->except(['edit', 'create']);
+        Route::patch('users/{user}/status', [AdminUserController::class, 'updateStatus']);
+        Route::get('users/{user}/riwayat', [AdminUserController::class, 'riwayat']);
         Route::apiResource('roles', RoleController::class)->only(['index']);
+        Route::apiResource('dosen-pembimbing', DosenPembimbingController::class)
+            ->except(['show'])
+            ->parameters(['dosen-pembimbing' => 'dosenPembimbing']);
 
         // Riwayat Perubahan
         Route::get('riwayat', [RiwayatPerubahanController::class, 'index']);

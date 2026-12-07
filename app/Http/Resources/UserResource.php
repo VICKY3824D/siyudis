@@ -13,11 +13,17 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'nama' => $this->nama,
             'email' => $this->email,
+            'nomor_induk' => $this->nomor_induk,
             'role' => [
                 'id' => $this->role_id,
                 'name' => $this->whenLoaded('role', fn () => $this->role->name),
             ],
             'program_studi_id' => $this->program_studi_id,
+            'program_studi' => $this->whenLoaded('programStudi', fn () => $this->programStudi ? [
+                'id' => $this->programStudi->id,
+                'nama_prodi' => $this->programStudi->nama_prodi,
+            ] : null),
+            'is_active' => (bool) ($this->is_active ?? true),
             'created_at' => $this->created_at,
         ];
     }

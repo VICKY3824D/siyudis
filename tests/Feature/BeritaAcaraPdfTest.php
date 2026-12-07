@@ -348,6 +348,8 @@ test('preview dan export tetap menampilkan tanda tangan serta nama approver saat
         'role_id' => $kaprodiRole->id,
         'program_studi_id' => $prodi->id,
         'nama' => 'Dr. Kaprodi Baru',
+        // Calon pengganti belum aktif selama Kaprodi lama masih menjabat (jabatan unik, usulan T-18)
+        'is_active' => false,
     ]);
     $manit = User::factory()->create(['role_id' => $manitRole->id, 'nama' => 'Dr. Manit Asli']);
     $kadep = User::factory()->create(['role_id' => $kadepRole->id, 'nama' => 'Dr. Kadep Asli']);

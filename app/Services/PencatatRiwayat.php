@@ -6,15 +6,25 @@ use App\Models\BeritaAcara;
 use App\Models\PengajuanYudisium;
 use App\Models\RiwayatPerubahan;
 use App\Models\User;
+use App\Models\YudisiumEvent;
 use Illuminate\Support\Facades\Log;
 
 class PencatatRiwayat
 {
+    /**
+     * Catat satu aktivitas ke riwayat perubahan bersama (GLB-07).
+     *
+     * Objek menentukan subjek riwayat: pengajuan, berita acara, user sasaran
+     * (perubahan akun/role), atau periode yudisium. Nama pelaku disimpan sebagai
+     * snapshot supaya riwayat tetap terbaca setelah akun pelaku dihapus.
+     *
+     * @param  array<string, array{lama?: mixed, baru?: mixed}>  $perubahanField
+     */
     public function catat(
         User $pelaku,
         string $modul,
         string $jenis,
-        PengajuanYudisium|BeritaAcara|null $objek,
+        PengajuanYudisium|BeritaAcara|User|YudisiumEvent|null $objek,
         string $ringkasan,
         ?string $catatan = null,
         array $perubahanField = []
@@ -22,16 +32,19 @@ class PencatatRiwayat
         try {
             $riwayat = RiwayatPerubahan::create([
                 'user_id' => $pelaku->id,
+                'user_nama' => $pelaku->nama,
                 'role_name' => $pelaku->role?->name ?? 'unknown',
                 'modul' => $modul,
                 'jenis' => $jenis,
                 'pengajuan_id' => $objek instanceof PengajuanYudisium ? $objek->id : null,
                 'berita_acara_id' => $objek instanceof BeritaAcara ? $objek->id : null,
+                'target_user_id' => $objek instanceof User ? $objek->id : null,
+                'yudisium_event_id' => $objek instanceof YudisiumEvent ? $objek->id : null,
                 'ringkasan' => $ringkasan,
                 'catatan' => $catatan,
             ]);
 
-            if (!empty($perubahanField)) {
+            if (! empty($perubahanField)) {
                 foreach ($perubahanField as $field => $nilai) {
                     $riwayat->detail()->create([
                         'field' => $field,

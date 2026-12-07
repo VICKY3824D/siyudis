@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,8 +13,16 @@ use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable, HasApiTokens;
+    /** @use HasFactory<UserFactory> */
+    use HasApiTokens, HasFactory, Notifiable;
+
+    /**
+     * Role jabatan yang hanya boleh dipegang satu user aktif (K-18):
+     * Kaprodi per prodi, Kadep dan Manit untuk semua prodi.
+     *
+     * @var list<string>
+     */
+    public const ROLE_JABATAN = ['kaprodi', 'kadep', 'manit'];
 
     protected $table = 'users';
 
@@ -24,6 +33,7 @@ class User extends Authenticatable
         'google_id',
         'role_id',
         'program_studi_id',
+        'is_active',
         'avatar',
         'password',
     ];
@@ -38,7 +48,36 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Isi kunci_jabatan setiap kali user disimpan (usulan T-18), sehingga unique index
+     * di database ikut menolak Kaprodi kedua per prodi, Kadep kedua, atau Manit kedua.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (User $user): void {
+            $user->kunci_jabatan = $user->hitungKunciJabatan();
+        });
+    }
+
+    private function hitungKunciJabatan(): ?string
+    {
+        if (! ($this->is_active ?? true) || ! $this->role_id) {
+            return null;
+        }
+
+        $role = $this->relationLoaded('role') && $this->role?->id === (int) $this->role_id
+            ? $this->role->name
+            : Role::query()->whereKey($this->role_id)->value('name');
+
+        return match ($role) {
+            'kaprodi' => $this->program_studi_id ? "kaprodi-{$this->program_studi_id}" : null,
+            'kadep', 'manit' => $role,
+            default => null,
+        };
     }
 
     /* ==================== RELASI ELOQUENT ==================== */
@@ -116,5 +155,30 @@ class User extends Authenticatable
     public function isKadep(): bool
     {
         return $this->role?->name === 'kadep';
+    }
+
+    /**
+     * Tahun angkatan dari 2 digit awal NIM (24/... berarti 2024), dipakai untuk filter dokumen (MHS-03).
+     */
+    public function angkatan(): ?int
+    {
+        if (! preg_match('/^(\d{2})\//', (string) $this->nomor_induk, $matches)) {
+            return null;
+        }
+
+        return 2000 + (int) $matches[1];
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role?->name === 'super_admin';
+    }
+
+    /**
+     * User memegang jabatan Kaprodi, Kadep, atau Manit.
+     */
+    public function isPejabat(): bool
+    {
+        return in_array($this->role?->name, self::ROLE_JABATAN, true);
     }
 }

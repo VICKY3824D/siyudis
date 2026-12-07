@@ -4,10 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StorePengajuanYudisiumRequest;
 use App\Http\Requests\UpdatePengajuanYudisiumRequest;
+use App\Models\FormField;
 use App\Models\PengajuanFieldValue;
 use App\Models\PengajuanYudisium;
+use App\Models\User;
 use App\Models\YudisiumEvent;
+use App\Services\DokumenPengajuan;
 use App\Services\PencatatRiwayat;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,9 +29,11 @@ class PengajuanYudisiumController extends Controller
     {
         $user = $request->user();
 
+        // Dokumen khusus alih program tetap dikirim (ditandai khusus_alih_program) karena
+        // mahasiswa yang memilih alih program baru diketahui saat mengisi form (MHS-03, K-40).
         $event = YudisiumEvent::with(['form.fields' => function ($query) use ($user) {
             $query->where('is_visible', true)
-                ->applicableTo($user->program_studi_id)
+                ->berlakuUntuk($user->program_studi_id, $user->angkatan(), true)
                 ->orderBy('order_position');
         }])
             ->sedangBerlangsung()
@@ -65,8 +71,8 @@ class PengajuanYudisiumController extends Controller
             ], 409);
         }
 
-        $event = YudisiumEvent::with(['form.fields' => function ($query) use ($user) {
-            $query->applicableTo($user->program_studi_id);
+        $event = YudisiumEvent::with(['form.fields' => function ($query) use ($user, $request) {
+            $query->berlakuUntuk($user->program_studi_id, $user->angkatan(), $request->boolean('alih_program'));
         }])
             ->findOrFail($request->integer('yudisium_event_id'));
 
@@ -76,26 +82,17 @@ class PengajuanYudisiumController extends Controller
             ]);
         }
 
-        $this->validateFieldValues($event, $request->array('field_values'));
+        $this->validateFieldValues($event, $request->array('field_values'), $user);
 
-        $pengajuan = DB::transaction(function () use ($user, $event, $request) {
-            $pengajuan = PengajuanYudisium::create([
-                'user_id' => $user->id,
-                'yudisium_event_id' => $event->id,
-                'status' => 'submitted',
-                'submitted_at' => now(),
-            ]);
-
-            foreach ($request->array('field_values') as $fieldValue) {
-                PengajuanFieldValue::create([
-                    'pengajuan_id' => $pengajuan->id,
-                    'form_field_id' => $fieldValue['form_field_id'],
-                    'value' => $fieldValue['value'] ?? null,
-                ]);
-            }
-
-            return $pengajuan;
-        });
+        try {
+            $pengajuan = $this->simpanPengajuanBaru($user, $event, $this->normalisasiNilai($event, $request->array('field_values')));
+        } catch (UniqueConstraintViolationException) {
+            // Submit bersamaan dari akun yang sama: user_id unik di pengajuan_yudisium (MHS-04)
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Anda sudah pernah submit pengajuan yudisium',
+            ], 409);
+        }
 
         return response()->json([
             'status' => 'success',
@@ -108,6 +105,31 @@ class PengajuanYudisiumController extends Controller
     }
 
     /**
+     * @param  array<int, array{form_field_id: int, value?: string|null}>  $fieldValues
+     */
+    private function simpanPengajuanBaru(User $user, YudisiumEvent $event, array $fieldValues): PengajuanYudisium
+    {
+        return DB::transaction(function () use ($user, $event, $fieldValues) {
+            $pengajuan = PengajuanYudisium::create([
+                'user_id' => $user->id,
+                'yudisium_event_id' => $event->id,
+                'status' => 'submitted',
+                'submitted_at' => now(),
+            ]);
+
+            foreach ($fieldValues as $fieldValue) {
+                PengajuanFieldValue::create([
+                    'pengajuan_id' => $pengajuan->id,
+                    'form_field_id' => $fieldValue['form_field_id'],
+                    'value' => $fieldValue['value'] ?? null,
+                ]);
+            }
+
+            return $pengajuan;
+        });
+    }
+
+    /**
      * Update field_values pengajuan yang sudah ada. Baris `pengajuan_yudisium`
      * tetap satu (tidak dibuat baru) — hanya value tiap field yang di-upsert.
      *
@@ -116,7 +138,7 @@ class PengajuanYudisiumController extends Controller
     public function update(UpdatePengajuanYudisiumRequest $request): JsonResponse
     {
         $pengajuan = PengajuanYudisium::with(['yudisiumEvent.form.fields' => function ($query) use ($request) {
-            $query->applicableTo($request->user()->program_studi_id);
+            $query->berlakuUntuk($request->user()->program_studi_id, $request->user()->angkatan(), $request->boolean('alih_program'));
         }, 'fieldValues'])
             ->where('user_id', $request->user()->id)
             ->first();
@@ -136,15 +158,15 @@ class PengajuanYudisiumController extends Controller
         }
 
         $pengajuan->load(['user.programStudi']);
-        $nilaiLamaMap = $pengajuan->fieldValues->keyBy('form_field_id')->map(fn($fv) => $fv->value);
+        $nilaiLamaMap = $pengajuan->fieldValues->keyBy('form_field_id')->map(fn ($fv) => $fv->value);
 
-        $this->validateFieldValues($pengajuan->yudisiumEvent, $request->array('field_values'));
+        $this->validateFieldValues($pengajuan->yudisiumEvent, $request->array('field_values'), $request->user());
 
         $perubahanField = [];
         $jumlahPerubahan = 0;
 
         DB::transaction(function () use ($pengajuan, $request, $nilaiLamaMap, &$perubahanField, &$jumlahPerubahan) {
-            foreach ($request->array('field_values') as $fieldValue) {
+            foreach ($this->normalisasiNilai($pengajuan->yudisiumEvent, $request->array('field_values')) as $fieldValue) {
                 $formFieldId = $fieldValue['form_field_id'];
                 $nilaiBaru = $fieldValue['value'] ?? null;
                 $nilaiLama = $nilaiLamaMap->get($formFieldId);
@@ -212,7 +234,26 @@ class PengajuanYudisiumController extends Controller
      *
      * @param  array<int, array{form_field_id: int, value: mixed}>  $fieldValues
      */
-    private function validateFieldValues(YudisiumEvent $event, array $fieldValues): void
+    /**
+     * Simpan nomor WA dalam format +62 (usulan T-19).
+     *
+     * @param  array<int, array{form_field_id: int, value?: string|null}>  $fieldValues
+     * @return array<int, array{form_field_id: int, value?: string|null}>
+     */
+    private function normalisasiNilai(YudisiumEvent $event, array $fieldValues): array
+    {
+        $fieldNomorWa = $event->form->fields->first(fn (FormField $field) => $field->isNomorWa());
+
+        return array_map(function (array $fieldValue) use ($fieldNomorWa) {
+            if ($fieldNomorWa && (int) $fieldValue['form_field_id'] === $fieldNomorWa->id && filled($fieldValue['value'] ?? null)) {
+                $fieldValue['value'] = FormField::normalisasiNomorWa($fieldValue['value']);
+            }
+
+            return $fieldValue;
+        }, $fieldValues);
+    }
+
+    private function validateFieldValues(YudisiumEvent $event, array $fieldValues, User $user): void
     {
         $submitted = collect($fieldValues)->keyBy('form_field_id');
         $errors = [];
@@ -241,8 +282,12 @@ class PengajuanYudisiumController extends Controller
 
             $error = match ($field->data_type) {
                 'number' => is_numeric($value) ? null : "{$field->field_name} harus berupa angka",
+                'freetext' => $field->isNomorWa() && FormField::normalisasiNomorWa($value) === null
+                    ? "{$field->field_name} harus diawali 8 tanpa 0 di depan, 9 sampai 13 digit"
+                    : null,
                 'single_option' => in_array($value, $field->options ?? [], true) ? null : "{$field->field_name} tidak sesuai pilihan yang tersedia",
-                'link', 'pdf', 'image' => filter_var($value, FILTER_VALIDATE_URL) ? null : "{$field->field_name} harus berupa URL hasil upload yang valid",
+                'link' => filter_var($value, FILTER_VALIDATE_URL) ? null : "{$field->field_name} harus berupa URL yang valid",
+                'pdf', 'image' => DokumenPengajuan::milikUser($value, $user) ? null : "{$field->field_name} harus berupa file hasil upload Anda",
                 default => null,
             };
 

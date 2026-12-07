@@ -58,6 +58,15 @@ class YudisiumEvent extends Model
             ->where('tgl_tutup', '>=', now());
     }
 
+    /**
+     * Ada periode yang masih aktif (belum ditutup). Selama itu jabatan pejabat
+     * tidak boleh berganti karena BA periode tersebut masih bisa diproses (K-35).
+     */
+    public static function adaPeriodeBerjalan(): bool
+    {
+        return static::query()->where('is_active', true)->exists();
+    }
+
     public function isSedangBerlangsung(): bool
     {
         return $this->is_active

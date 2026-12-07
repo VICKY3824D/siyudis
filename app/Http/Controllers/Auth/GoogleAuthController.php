@@ -46,10 +46,23 @@ class GoogleAuthController extends Controller
                 ], 403);
             }
 
-            // Cari atau buat User baru
-            $user = User::where('google_id', $googleUser->getId())
-                ->orWhere('email', $email)
-                ->first();
+            // Cocokkan google_id dulu; email hanya untuk akun yang belum terhubung ke Google (N-04)
+            $user = User::where('google_id', $googleUser->getId())->first()
+                ?? User::where('email', $email)->whereNull('google_id')->first();
+
+            if (! $user && User::where('email', $email)->exists()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Email ini sudah terhubung dengan akun Google lain. Hubungi admin.',
+                ], 409);
+            }
+
+            if ($user && ! $user->is_active) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akun Anda dinonaktifkan. Hubungi admin.',
+                ], 403);
+            }
 
             if (! $user) {
                 // Ambil NIM/NIP sementara dari prefix email jika user baru
@@ -64,10 +77,10 @@ class GoogleAuthController extends Controller
                     'role_id' => Role::where('name', 'mahasiswa')->value('id'),
                 ]);
             } else {
-                // Update google_id & avatar jika user sudah ada
+                // Hubungkan google_id saat login pertama; foto Google hanya dipakai kalau user belum punya foto
                 $user->update([
-                    'google_id' => $googleUser->getId(),
-                    'avatar' => $googleUser->getAvatar(),
+                    'google_id' => $user->google_id ?? $googleUser->getId(),
+                    'avatar' => $user->avatar ?? $googleUser->getAvatar(),
                 ]);
             }
 
