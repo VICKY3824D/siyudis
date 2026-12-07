@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,6 +46,7 @@ class FormField extends Model
         'is_system',
         'section',
         'options',
+        'sumber_opsi',
         'is_required',
         'is_visible',
         'order_position',
@@ -53,7 +55,6 @@ class FormField extends Model
     protected function casts(): array
     {
         return [
-            'options' => 'array',
             'angkatan' => 'array',
             'khusus_alih_program' => 'boolean',
             'is_system' => 'boolean',
@@ -71,6 +72,22 @@ class FormField extends Model
         static::saving(function (FormField $field): void {
             $field->section = self::sectionUntukTipe($field->data_type);
         });
+    }
+
+    /**
+     * Opsi pilihan tunggal. Kalau sumber_opsi diisi, opsi diambil dari master data
+     * aktif (GLB-05) sehingga form pengajuan dan validasinya selalu mengikuti master.
+     */
+    protected function options(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) => match ($this->sumber_opsi) {
+                'program_studi' => ProgramStudi::query()->orderBy('nama_prodi')->pluck('nama_prodi')->all(),
+                'dosen_pembimbing' => DosenPembimbing::query()->where('is_active', true)->orderBy('nama')->pluck('nama')->all(),
+                default => $value === null ? null : json_decode($value, true),
+            },
+            set: fn (?array $value) => $value === null ? null : json_encode($value),
+        );
     }
 
     public static function sectionUntukTipe(?string $dataType): string

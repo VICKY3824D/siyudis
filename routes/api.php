@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\YudisiumEventController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\BeritaAcaraPdfController;
 use App\Http\Controllers\BeritaAcaraTemplateController;
+use App\Http\Controllers\DosenPembimbingController;
 use App\Http\Controllers\Kadep\KadepBeritaAcaraController;
 use App\Http\Controllers\Kaprodi\KaprodiBeritaAcaraController;
 use App\Http\Controllers\Manit\ManitBeritaAcaraController;
@@ -63,6 +64,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Master Data — Prodi & Periode Yudisium
     Route::get('/program-studi', [ProgramStudiController::class, 'index']);
+    Route::get('/dosen-pembimbing', [DosenPembimbingController::class, 'index']);
     Route::get('/yudisium-events', [YudisiumEventController::class, 'index']);
 
     // Berita Acara Preview & Export
@@ -132,6 +134,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('users/{user}/status', [AdminUserController::class, 'updateStatus']);
         Route::get('users/{user}/riwayat', [AdminUserController::class, 'riwayat']);
         Route::apiResource('roles', RoleController::class)->only(['index']);
+        Route::apiResource('dosen-pembimbing', DosenPembimbingController::class)
+            ->except(['show'])
+            ->parameters(['dosen-pembimbing' => 'dosenPembimbing']);
 
         // Riwayat Perubahan
         Route::get('riwayat', [RiwayatPerubahanController::class, 'index']);

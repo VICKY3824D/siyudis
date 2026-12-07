@@ -46,7 +46,7 @@ class FormBuilderService
 
         $data['order_position'] ??= $form->fields()->max('order_position') + 1;
 
-        return $form->fields()->create($data);
+        return $form->fields()->create($data)->refresh();
     }
 
     /**

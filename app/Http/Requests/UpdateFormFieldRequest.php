@@ -25,6 +25,7 @@ class UpdateFormFieldRequest extends FormRequest
             'data_type' => 'sometimes|required|in:freetext,pdf,link,image,number,single_option',
             'section' => 'nullable|in:identitas,dokumen',
             'options' => 'nullable|array',
+            'sumber_opsi' => 'nullable|in:program_studi,dosen_pembimbing',
             'angkatan' => 'nullable|array',
             'angkatan.*' => 'integer|between:2000,2100',
             'khusus_alih_program' => 'boolean',
