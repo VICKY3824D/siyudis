@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\ApprovalException;
 use App\Models\BeritaAcara;
 use App\Models\BeritaAcaraApproval;
+use App\Models\NotificationLog;
 use App\Models\PengajuanYudisium;
 use App\Models\TandaTangan;
 use App\Models\User;
@@ -39,6 +40,7 @@ class BeritaAcaraApprovalService
     public function __construct(
         private PencatatRiwayat $pencatat,
         private PenerbitanBeritaAcaraService $penerbitan,
+        private PengirimNotifikasi $notifikasi,
     ) {}
 
     /**
@@ -57,6 +59,7 @@ class BeritaAcaraApprovalService
             if ($ba->status === self::COMPLETED) {
                 $this->setStatusPengajuan($ba, 'completed');
                 $this->penerbitan->terbitkan($ba);
+                $this->notifikasiTerbit($ba);
             }
 
             $this->catatPengesahan($ba, $user, $role);
@@ -115,6 +118,18 @@ class BeritaAcaraApprovalService
             "Berita acara cycle {$cycle} dikembalikan ".ucfirst($role).' ke Staf Akademik',
             $catatan,
         );
+    }
+
+    private function notifikasiTerbit(BeritaAcara $ba): void
+    {
+        $ba->pengajuan()->with('user')->get()->each(fn (PengajuanYudisium $pengajuan) => $this->notifikasi->kirim(
+            $pengajuan->user,
+            NotificationLog::JENIS_BA_TERBIT,
+            'Berita acara yudisium sudah terbit',
+            'Berita acara yudisium kamu sudah disahkan dan terbit. Dokumen resmi bisa diunduh di SIYUDIS.',
+            $pengajuan,
+            $ba,
+        ));
     }
 
     private function catatPengesahan(BeritaAcara $ba, User $user, string $role): void

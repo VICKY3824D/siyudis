@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\AksiDitolakException;
 use App\Models\BeritaAcara;
+use App\Models\NotificationLog;
 use App\Models\PengajuanYudisium;
 use App\Models\User;
 
@@ -14,7 +15,10 @@ use App\Models\User;
  */
 class KonfirmasiBeritaAcaraService
 {
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(
+        private PencatatRiwayat $pencatat,
+        private PengirimNotifikasi $notifikasi,
+    ) {}
 
     /**
      * Mahasiswa yang sudah dikonfirmasi pada pengiriman sebelumnya tidak direset.
@@ -38,6 +42,16 @@ class KonfirmasiBeritaAcaraService
         ]);
 
         $beritaAcara->update(['draft_dikirim_at' => now()]);
+
+        $beritaAcara->pengajuan()->with('user')->whereIn('pengajuan_yudisium.id', $belumDikonfirmasi)->get()
+            ->each(fn (PengajuanYudisium $pengajuan) => $this->notifikasi->kirim(
+                $pengajuan->user,
+                NotificationLog::JENIS_DRAFT_BA_DIKIRIM,
+                'Draft berita acara yudisium siap dikonfirmasi',
+                'Draft berita acara yudisium prodi kamu sudah dikirim staf akademik. Periksa data kamu, lalu konfirmasi atau kirim catatan revisi.',
+                $pengajuan,
+                $beritaAcara,
+            ));
 
         $this->pencatat->catat(
             $staf,

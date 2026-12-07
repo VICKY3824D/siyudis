@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\AksiDitolakException;
 use App\Models\BeritaAcara;
 use App\Models\FormField;
+use App\Models\NotificationLog;
 use App\Models\PengajuanFieldValue;
 use App\Models\PengajuanYudisium;
 use App\Models\User;
@@ -24,7 +25,10 @@ class VerifikasiPengajuanService
      */
     private const STATUS_BISA_DIKEMBALIKAN = ['submitted', 'checking_akademik', 'student_revision_requested'];
 
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(
+        private PencatatRiwayat $pencatat,
+        private PengirimNotifikasi $notifikasi,
+    ) {}
 
     public function kembalikan(User $staf, PengajuanYudisium $pengajuan, string $catatan): PengajuanYudisium
     {
@@ -46,6 +50,14 @@ class VerifikasiPengajuanService
             $pengajuan,
             "Pengajuan {$pengajuan->user?->nama} dikembalikan untuk diperbaiki",
             $catatan,
+        );
+
+        $this->notifikasi->kirim(
+            $pengajuan->user,
+            NotificationLog::JENIS_PENGAJUAN_DIKEMBALIKAN,
+            'Pengajuan yudisium dikembalikan',
+            "Pengajuan yudisium kamu dikembalikan staf akademik untuk diperbaiki.\n\nCatatan: {$catatan}",
+            $pengajuan,
         );
 
         return $pengajuan;
