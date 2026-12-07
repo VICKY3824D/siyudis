@@ -7,17 +7,17 @@ use App\Http\Requests\StafAkademik\KembalikanPengajuanRequest;
 use App\Http\Requests\StafAkademik\UbahDataPengajuanRequest;
 use App\Http\Requests\StoreDataPenilaianRequest;
 use App\Http\Resources\DataPenilaianResource;
-use App\Mail\RekapDataMahasiswaMail;
 use App\Models\BeritaAcara;
 use App\Models\DataBeritaAcaraMahasiswa;
+use App\Models\NotificationLog;
 use App\Models\PengajuanYudisium;
 use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
+use App\Services\PengirimNotifikasi;
 use App\Services\VerifikasiPengajuanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 
 class StafAkademikPengajuanController extends Controller
 {
@@ -25,6 +25,7 @@ class StafAkademikPengajuanController extends Controller
         private PencatatRiwayat $pencatat,
         private VerifikasiPengajuanService $verifikasi,
         private KonfirmasiBeritaAcaraService $konfirmasiBeritaAcara,
+        private PengirimNotifikasi $notifikasi,
     ) {}
 
     /**
@@ -248,34 +249,34 @@ class StafAkademikPengajuanController extends Controller
 
         $pengajuan->load(['user.programStudi', 'yudisiumEvent', 'dataBeritaAcara']);
 
-        try {
-            // Kirim email secara sinkron
-            Mail::to($pengajuan->user->email)->send(new RekapDataMahasiswaMail($pengajuan));
-
-            // Update status setelah berhasil kirim email
+        // Email dikirim lewat antrean; status langsung berubah dan kegagalan kirim terlihat di log notifikasi (GLB-08)
+        DB::transaction(function () use ($pengajuan) {
             $pengajuan->update(['status' => 'waiting_student_confirmation']);
 
-            $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
-            $namaProdi = $pengajuan->user->programStudi->kode ?? 'Unknown';
-
-            $this->pencatat->catat(
-                pelaku: $request->user(),
-                modul: 'pengajuan_yudisium',
-                jenis: 'perubahan_data',
-                objek: $pengajuan,
-                ringkasan: "Mengirim konfirmasi data ke mahasiswa {$namaMahasiswa} ({$namaProdi})"
+            $this->notifikasi->kirim(
+                $pengajuan->user,
+                NotificationLog::JENIS_REKAP_KONFIRMASI,
+                'Konfirmasi Data Yudisium',
+                'Rekap data penilaian yudisium kamu siap dikonfirmasi.',
+                $pengajuan,
             );
+        });
 
-            return response()->json([
-                'status' => 'success',
-                'message' => 'Email konfirmasi berhasil dikirim ke '.$pengajuan->user->email,
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Gagal mengirim email: '.$e->getMessage(),
-            ], 502);
-        }
+        $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
+        $namaProdi = $pengajuan->user->programStudi->kode ?? 'Unknown';
+
+        $this->pencatat->catat(
+            pelaku: $request->user(),
+            modul: 'pengajuan_yudisium',
+            jenis: 'perubahan_data',
+            objek: $pengajuan,
+            ringkasan: "Mengirim konfirmasi data ke mahasiswa {$namaMahasiswa} ({$namaProdi})"
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Email konfirmasi dimasukkan ke antrean pengiriman ke '.$pengajuan->user->email,
+        ]);
     }
 
     /**
