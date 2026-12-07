@@ -10,7 +10,10 @@ use RuntimeException;
  */
 class AksiDitolakException extends RuntimeException
 {
-    public function __construct(string $message, private int $statusCode = 409)
+    /**
+     * @param  array<string, mixed>  $data  Data tambahan yang ikut di respons, misalnya missing_prodi.
+     */
+    public function __construct(string $message, private int $statusCode = 409, private array $data = [])
     {
         parent::__construct($message);
     }
@@ -20,6 +23,7 @@ class AksiDitolakException extends RuntimeException
         return response()->json([
             'status' => 'error',
             'message' => $this->getMessage(),
+            ...$this->data,
         ], $this->statusCode);
     }
 
