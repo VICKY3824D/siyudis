@@ -157,6 +157,18 @@ class User extends Authenticatable
         return $this->role?->name === 'kadep';
     }
 
+    /**
+     * Tahun angkatan dari 2 digit awal NIM (24/... berarti 2024), dipakai untuk filter dokumen (MHS-03).
+     */
+    public function angkatan(): ?int
+    {
+        if (! preg_match('/^(\d{2})\//', (string) $this->nomor_induk, $matches)) {
+            return null;
+        }
+
+        return 2000 + (int) $matches[1];
+    }
+
     public function isSuperAdmin(): bool
     {
         return $this->role?->name === 'super_admin';

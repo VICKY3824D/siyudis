@@ -23,6 +23,8 @@ class StorePengajuanYudisiumRequest extends FormRequest
             'field_values' => ['required', 'array', 'min:1'],
             'field_values.*.form_field_id' => ['required', 'integer', 'exists:form_fields,id'],
             'field_values.*.value' => ['nullable', 'string'],
+            'alih_program' => ['sometimes', 'boolean'],
+            'pakta_integritas' => ['required', 'accepted'],
         ];
     }
 }

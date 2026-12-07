@@ -97,6 +97,7 @@ test('submit pengajuan ke event yang sedang berlangsung berhasil', function () {
         ->postJson('/api/pengajuan', [
             'yudisium_event_id' => $event->id,
             'field_values' => [['form_field_id' => $this->field->id, 'value' => '3.75']],
+            'pakta_integritas' => true,
         ])
         ->assertCreated();
 });
@@ -128,6 +129,7 @@ test('submit pengajuan ke event kedaluwarsa ditolak', function () {
         ->postJson('/api/pengajuan', [
             'yudisium_event_id' => $event->id,
             'field_values' => [['form_field_id' => $this->field->id, 'value' => '3.75']],
+            'pakta_integritas' => true,
         ])
         ->assertStatus(422)
         ->assertJsonValidationErrors(['yudisium_event_id']);

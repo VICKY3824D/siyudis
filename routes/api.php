@@ -61,6 +61,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Upload Dokumen
     Route::post('/uploads', [UploadController::class, 'store']);
+    Route::get('/pengajuan-dokumen/{fieldValue}', [UploadController::class, 'show']);
 
     // Master Data — Prodi & Periode Yudisium
     Route::get('/program-studi', [ProgramStudiController::class, 'index']);

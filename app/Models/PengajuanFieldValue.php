@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\DokumenPengajuan;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +13,8 @@ class PengajuanFieldValue extends Model
     use HasFactory;
 
     protected $table = 'pengajuan_field_values';
+
+    protected $appends = ['dokumen_url'];
 
     protected $fillable = [
         'pengajuan_id',
@@ -22,6 +26,16 @@ class PengajuanFieldValue extends Model
     //    {
     //        return $this->belongsTo(PengajuanYudisium::class, 'pengajuan_id');
     //    }
+
+    /**
+     * URL berotorisasi untuk membuka dokumen di disk private (B2), null untuk nilai non-dokumen.
+     */
+    protected function dokumenUrl(): Attribute
+    {
+        return Attribute::get(fn () => DokumenPengajuan::isPathPrivate($this->value)
+            ? url("/api/pengajuan-dokumen/{$this->id}")
+            : null);
+    }
 
     public function pengajuanYudisium(): BelongsTo
     {
