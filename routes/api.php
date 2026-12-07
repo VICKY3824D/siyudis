@@ -76,6 +76,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:staf_akademik,super_admin')->prefix('staf-akademik')->group(function () {
         Route::get('/pengajuan', [StafAkademikPengajuanController::class, 'index']);
         Route::get('/pengajuan/{pengajuan}', [StafAkademikPengajuanController::class, 'show']);
+        Route::post('/pengajuan/{pengajuan}/kembalikan', [StafAkademikPengajuanController::class, 'kembalikan']);
+        Route::patch('/pengajuan/{pengajuan}/field-values', [StafAkademikPengajuanController::class, 'ubahData']);
         Route::put('/pengajuan/{pengajuan}/penilaian', [StafAkademikPengajuanController::class, 'storePenilaian']);
         Route::post('/pengajuan/{pengajuan}/kirim-konfirmasi', [StafAkademikPengajuanController::class, 'kirimKonfirmasi']);
         Route::post('/pengajuan/{pengajuan}/checklist', [StafAkademikPengajuanController::class, 'checklist']);

@@ -23,12 +23,27 @@ class PengajuanYudisium extends Model
         'checked_akademik_by',
         'catatan_koreksi_mahasiswa',
         'catatan_revisi_internal',
+        'catatan_pengembalian',
+        'dikembalikan_at',
+        'dikembalikan_by',
     ];
+
+    public const STATUS_SUBMITTED = 'submitted';
+
+    public const STATUS_DIKEMBALIKAN = 'dikembalikan';
+
+    /**
+     * Status yang datanya masih boleh diedit langsung oleh staf (STF-06).
+     *
+     * @var list<string>
+     */
+    public const STATUS_BISA_DIEDIT_STAF = ['submitted', 'dikembalikan', 'checking_akademik', 'student_revision_requested'];
 
     protected function casts(): array
     {
         return [
             'submitted_at' => 'datetime',
+            'dikembalikan_at' => 'datetime',
         ];
     }
 

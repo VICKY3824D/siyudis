@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\StafAkademik;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StafAkademik\KembalikanPengajuanRequest;
+use App\Http\Requests\StafAkademik\UbahDataPengajuanRequest;
 use App\Http\Requests\StoreDataPenilaianRequest;
 use App\Http\Resources\DataPenilaianResource;
 use App\Mail\RekapDataMahasiswaMail;
 use App\Models\DataBeritaAcaraMahasiswa;
 use App\Models\PengajuanYudisium;
 use App\Services\PencatatRiwayat;
+use App\Services\VerifikasiPengajuanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,14 +19,27 @@ use Illuminate\Support\Facades\Mail;
 
 class StafAkademikPengajuanController extends Controller
 {
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(
+        private PencatatRiwayat $pencatat,
+        private VerifikasiPengajuanService $verifikasi,
+    ) {}
 
     /**
-     * Dashboard daftar mahasiswa dengan filter.
+     * Antrean pengajuan dengan filter prodi, status, tanggal, dan pencarian nama/NIM (STF-03).
      */
     public function index(Request $request): JsonResponse
     {
-        $query = PengajuanYudisium::with(['user.programStudi', 'yudisiumEvent']);
+        $query = PengajuanYudisium::with(['user.programStudi', 'yudisiumEvent', 'dataBeritaAcara'])
+            ->latest('submitted_at')
+            ->latest('id');
+
+        if ($request->filled('q')) {
+            $keyword = $request->string('q');
+            $query->whereHas('user', fn ($user) => $user->where(function ($search) use ($keyword) {
+                $search->where('nama', 'like', "%{$keyword}%")
+                    ->orWhere('nomor_induk', 'like', "%{$keyword}%");
+            }));
+        }
 
         // Filter status
         if ($request->filled('status')) {
@@ -68,6 +84,34 @@ class StafAkademikPengajuanController extends Controller
 
         return response()->json([
             'status' => 'success',
+            'data' => $pengajuan,
+        ]);
+    }
+
+    /**
+     * Kembalikan pengajuan ke mahasiswa dengan catatan (STF-05).
+     */
+    public function kembalikan(KembalikanPengajuanRequest $request, PengajuanYudisium $pengajuan): JsonResponse
+    {
+        $pengajuan = $this->verifikasi->kembalikan($request->user(), $pengajuan->load('user'), $request->validated('catatan'));
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Pengajuan dikembalikan ke mahasiswa untuk diperbaiki',
+            'data' => $pengajuan,
+        ]);
+    }
+
+    /**
+     * Edit langsung identitas dan/atau file pengganti oleh staf (STF-06).
+     */
+    public function ubahData(UbahDataPengajuanRequest $request, PengajuanYudisium $pengajuan): JsonResponse
+    {
+        $pengajuan = $this->verifikasi->ubahData($request->user(), $pengajuan, $request->validated('field_values'));
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Data pengajuan berhasil diperbarui',
             'data' => $pengajuan,
         ]);
     }
