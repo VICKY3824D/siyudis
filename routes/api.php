@@ -121,6 +121,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::apiResource('forms', FormController::class);
 
+        Route::get('forms/{form}/preview', [FormController::class, 'preview']);
         Route::get('forms/{form}/fields', [FormFieldController::class, 'index']);
         Route::post('forms/{form}/fields', [FormFieldController::class, 'store']);
         Route::patch('forms/{form}/fields/{field}', [FormFieldController::class, 'update']);

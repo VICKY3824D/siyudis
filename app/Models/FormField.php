@@ -14,12 +14,36 @@ class FormField extends Model
 
     protected $table = 'form_fields';
 
+    public const SECTION_IDENTITAS = 'identitas';
+
+    public const SECTION_DOKUMEN = 'dokumen';
+
+    /**
+     * Tipe unggah dokumen hanya boleh di section Dokumen Persyaratan (K-38).
+     *
+     * @var list<string>
+     */
+    public const TIPE_UNGGAH = ['pdf', 'image'];
+
+    /**
+     * Atribut field inti yang tidak boleh diubah lewat form builder (K-25).
+     *
+     * @var list<string>
+     */
+    public const ATRIBUT_TERKUNCI = [
+        'field_name', 'data_type', 'section', 'is_required', 'program_studi_id', 'angkatan', 'khusus_alih_program',
+    ];
+
     protected $fillable = [
         'form_id',
         'program_studi_id',
+        'angkatan',
+        'khusus_alih_program',
         'field_name',
         'field_desc',
         'data_type',
+        'is_system',
+        'section',
         'options',
         'is_required',
         'is_visible',
@@ -30,10 +54,28 @@ class FormField extends Model
     {
         return [
             'options' => 'array',
+            'angkatan' => 'array',
+            'khusus_alih_program' => 'boolean',
+            'is_system' => 'boolean',
             'is_required' => 'boolean',
             'is_visible' => 'boolean',
             'order_position' => 'integer',
         ];
+    }
+
+    /**
+     * Section mengikuti tipe field: unggah dokumen di Dokumen Persyaratan, selain itu Identitas (K-38).
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (FormField $field): void {
+            $field->section = self::sectionUntukTipe($field->data_type);
+        });
+    }
+
+    public static function sectionUntukTipe(?string $dataType): string
+    {
+        return in_array($dataType, self::TIPE_UNGGAH, true) ? self::SECTION_DOKUMEN : self::SECTION_IDENTITAS;
     }
 
     public function form(): BelongsTo
@@ -61,5 +103,22 @@ class FormField extends Model
             $q->whereNull('program_studi_id')
                 ->orWhere('program_studi_id', $programStudiId);
         });
+    }
+
+    /**
+     * Scope: field yang berlaku untuk mahasiswa dengan prodi, angkatan (tahun masuk,
+     * misalnya 2024 dari NIM 24/...), dan status alih program tertentu (MHS-03, SA-08).
+     */
+    public function scopeBerlakuUntuk($query, ?int $programStudiId, ?int $angkatan, bool $alihProgram)
+    {
+        return $query->applicableTo($programStudiId)
+            ->where(function ($q) use ($angkatan) {
+                $q->whereNull('angkatan');
+
+                if ($angkatan !== null) {
+                    $q->orWhereJsonContains('angkatan', $angkatan);
+                }
+            })
+            ->when(! $alihProgram, fn ($q) => $q->where('khusus_alih_program', false));
     }
 }

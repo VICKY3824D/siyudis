@@ -10,6 +10,20 @@ use Illuminate\Database\Seeder;
 class FormFieldSeeder extends Seeder
 {
     /**
+     * Field inti yang dikunci di form builder (K-25).
+     *
+     * @var list<string>
+     */
+    private const FIELD_INTI = [
+        'Nama Lengkap',
+        'NIM',
+        'Program Studi',
+        'Dosen Pembimbing',
+        'No. WA',
+        'Tautan (Link) Video Presentasi Tugas Akhir',
+    ];
+
+    /**
      * Run the database seeds.
      */
     public function run(): void
@@ -249,6 +263,7 @@ class FormFieldSeeder extends Seeder
                 [
                     'field_desc' => $field['field_desc'],
                     'data_type' => $field['data_type'],
+                    'is_system' => in_array($field['field_name'], self::FIELD_INTI, true),
                     'options' => null,
                     'is_required' => $field['is_required'],
                     'is_visible' => true,

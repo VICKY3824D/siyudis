@@ -27,7 +27,8 @@ beforeEach(function () {
         'order_position' => 1,
     ]);
 
-    $this->event = YudisiumEvent::factory()->create(['form_id' => $this->form->id]);
+    // Periode sudah ditutup: form tidak bisa diubah selama periode berjalan (K-28)
+    $this->event = YudisiumEvent::factory()->create(['form_id' => $this->form->id, 'is_active' => false]);
 
     $mahasiswa = User::factory()->create([
         'role_id' => Role::factory()->create(['name' => 'mahasiswa'])->id,
