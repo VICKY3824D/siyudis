@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,8 +13,16 @@ use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable, HasApiTokens;
+    /** @use HasFactory<UserFactory> */
+    use HasApiTokens, HasFactory, Notifiable;
+
+    /**
+     * Role jabatan yang hanya boleh dipegang satu user aktif (K-18):
+     * Kaprodi per prodi, Kadep dan Manit untuk semua prodi.
+     *
+     * @var list<string>
+     */
+    public const ROLE_JABATAN = ['kaprodi', 'kadep', 'manit'];
 
     protected $table = 'users';
 
@@ -24,6 +33,7 @@ class User extends Authenticatable
         'google_id',
         'role_id',
         'program_studi_id',
+        'is_active',
         'avatar',
         'password',
     ];
@@ -38,6 +48,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
     }
 
@@ -116,5 +127,18 @@ class User extends Authenticatable
     public function isKadep(): bool
     {
         return $this->role?->name === 'kadep';
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role?->name === 'super_admin';
+    }
+
+    /**
+     * User memegang jabatan Kaprodi, Kadep, atau Manit.
+     */
+    public function isPejabat(): bool
+    {
+        return in_array($this->role?->name, self::ROLE_JABATAN, true);
     }
 }

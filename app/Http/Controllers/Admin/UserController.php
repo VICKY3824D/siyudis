@@ -5,22 +5,40 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
+use App\Http\Requests\Admin\UpdateUserStatusRequest;
 use App\Http\Resources\UserResource;
+use App\Models\RiwayatPerubahan;
 use App\Models\User;
-use App\Services\PencatatRiwayat;
+use App\Services\UserAccessService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(private UserAccessService $userAccess) {}
 
-    public function index(Request $request)
+    /**
+     * Daftar pengguna dengan filter role, status aktif, dan pencarian nama/email/NIM (SA-01).
+     */
+    public function index(Request $request): AnonymousResourceCollection
     {
         $users = User::query()
-            ->with('role')
+            ->with(['role', 'programStudi'])
             ->when($request->role_id, fn ($q) => $q->where('role_id', $request->role_id))
+            ->when($request->filled('role'), fn ($q) => $q->whereHas('role', fn ($role) => $role->where('name', $request->string('role'))))
+            ->when($request->has('is_active'), fn ($q) => $q->where('is_active', $request->boolean('is_active')))
+            ->when($request->filled('q'), function ($q) use ($request) {
+                $keyword = $request->string('q');
+
+                $q->where(function ($search) use ($keyword) {
+                    $search->where('nama', 'like', "%{$keyword}%")
+                        ->orWhere('email', 'like', "%{$keyword}%")
+                        ->orWhere('nomor_induk', 'like', "%{$keyword}%");
+                });
+            })
+            ->orderBy('nama')
             ->paginate($request->integer('limit', 15));
 
         return UserResource::collection($users);
@@ -42,67 +60,48 @@ class UserController extends Controller
 
     public function show(User $user)
     {
-        return new UserResource($user->load('role'));
+        return new UserResource($user->load(['role', 'programStudi']));
     }
 
-    public function update(UpdateUserRequest $request, User $user)
+    public function update(UpdateUserRequest $request, User $user): UserResource
     {
-        $roleLama = $user->role?->name;
-        $prodiLama = $user->programStudi?->nama_prodi;
-
-        $user->update($request->validated());
-        $user->load(['role', 'programStudi']);
-
-        $this->catatPerubahanAkses($request->user(), $user, $roleLama, $prodiLama);
+        $user = $this->userAccess->ubahAkses($request->user(), $user, $request->validated());
 
         return new UserResource($user);
     }
 
     /**
-     * Catat perubahan role dan/atau prodi user ke riwayat (N-06).
+     * Aktifkan atau nonaktifkan akun (SA-03).
      */
-    private function catatPerubahanAkses(User $pelaku, User $user, ?string $roleLama, ?string $prodiLama): void
+    public function updateStatus(UpdateUserStatusRequest $request, User $user): UserResource
     {
-        $perubahan = [];
+        $user = $this->userAccess->ubahStatus($request->user(), $user, $request->boolean('is_active'));
 
-        if ($roleLama !== $user->role?->name) {
-            $perubahan['role'] = ['lama' => $roleLama, 'baru' => $user->role?->name];
-        }
-
-        if ($prodiLama !== $user->programStudi?->nama_prodi) {
-            $perubahan['program_studi'] = ['lama' => $prodiLama, 'baru' => $user->programStudi?->nama_prodi];
-        }
-
-        if ($perubahan === []) {
-            return;
-        }
-
-        $this->pencatat->catat(
-            $pelaku,
-            'akun',
-            'perubahan_data',
-            $user,
-            "Role/prodi {$user->nama} diubah",
-            null,
-            $perubahan,
-        );
+        return new UserResource($user);
     }
 
-    public function destroy(User $user)
+    /**
+     * Riwayat aktivitas terbaru akun, sebagai pelaku maupun sasaran (SA-04).
+     */
+    public function riwayat(Request $request, User $user): JsonResponse
     {
-        $hasActivePengajuan = DB::table('pengajuan_yudisium')
-            ->where('user_id', $user->id)
-            ->where('status', '!=', 'completed')
-            ->exists();
+        $riwayat = RiwayatPerubahan::query()
+            ->with('detail')
+            ->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('target_user_id', $user->id))
+            ->latest()
+            ->latest('id')
+            ->limit(min(max($request->integer('limit', 4), 1), 50))
+            ->get();
 
-        if ($hasActivePengajuan) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'User masih memiliki pengajuan yudisium yang sedang berjalan',
-            ], 409);
-        }
+        return response()->json([
+            'status' => 'success',
+            'data' => $riwayat,
+        ]);
+    }
 
-        $user->delete();
+    public function destroy(Request $request, User $user): JsonResponse
+    {
+        $this->userAccess->hapus($request->user(), $user);
 
         return response()->json(null, 204);
     }

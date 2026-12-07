@@ -128,6 +128,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::apiResource('events', YudisiumEventController::class);
         Route::apiResource('users', AdminUserController::class)->except(['edit', 'create']);
+        Route::patch('users/{user}/status', [AdminUserController::class, 'updateStatus']);
+        Route::get('users/{user}/riwayat', [AdminUserController::class, 'riwayat']);
         Route::apiResource('roles', RoleController::class)->only(['index']);
 
         // Riwayat Perubahan

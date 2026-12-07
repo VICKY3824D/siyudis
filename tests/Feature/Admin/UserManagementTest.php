@@ -1,0 +1,275 @@
+<?php
+
+use App\Models\BeritaAcara;
+use App\Models\PengajuanYudisium;
+use App\Models\ProgramStudi;
+use App\Models\RiwayatPerubahan;
+use App\Models\Role;
+use App\Models\User;
+use App\Models\YudisiumEvent;
+
+beforeEach(function () {
+    $this->roles = collect(['super_admin', 'staf_akademik', 'mahasiswa', 'kaprodi', 'manit', 'kadep'])
+        ->mapWithKeys(fn (string $name) => [$name => Role::factory()->create(['name' => $name])]);
+
+    $this->admin = User::factory()->create(['role_id' => $this->roles['super_admin']->id, 'nama' => 'Admin Utama']);
+    $this->prodiA = ProgramStudi::factory()->create(['nama_prodi' => 'Prodi A (TRPL)']);
+    $this->prodiB = ProgramStudi::factory()->create(['nama_prodi' => 'Prodi B (TRI)']);
+});
+
+function buatUser(string $role, array $atribut = []): User
+{
+    return User::factory()->create(array_merge(['role_id' => test()->roles[$role]->id], $atribut));
+}
+
+function bukaPeriode(): YudisiumEvent
+{
+    return YudisiumEvent::factory()->create(['is_active' => true]);
+}
+
+// --- SA-01 ---
+
+test('daftar pengguna bisa difilter role, status aktif, dan dicari lewat NIM', function () {
+    buatUser('mahasiswa', ['nama' => 'Ani', 'nomor_induk' => '24/111111/SV/00001', 'program_studi_id' => $this->prodiA->id]);
+    buatUser('mahasiswa', ['nama' => 'Budi', 'nomor_induk' => '24/222222/SV/00002', 'is_active' => false]);
+    buatUser('staf_akademik', ['nama' => 'Citra']);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->getJson('/api/admin/users?role=mahasiswa&is_active=1')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.nama', 'Ani')
+        ->assertJsonPath('data.0.is_active', true)
+        ->assertJsonPath('data.0.program_studi.nama_prodi', 'Prodi A (TRPL)');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->getJson('/api/admin/users?q=222222')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.nama', 'Budi')
+        ->assertJsonPath('data.0.is_active', false);
+});
+
+// --- SA-02: jabatan unik ---
+
+test('kaprodi kedua untuk prodi yang sama ditolak 422', function () {
+    buatUser('kaprodi', ['program_studi_id' => $this->prodiA->id]);
+    $calon = buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$calon->id}", [
+            'role_id' => $this->roles['kaprodi']->id,
+            'program_studi_id' => $this->prodiA->id,
+        ])
+        ->assertStatus(422);
+
+    expect($calon->fresh()->role_id)->toBe($this->roles['staf_akademik']->id);
+});
+
+test('kaprodi untuk prodi lain tetap bisa diberikan', function () {
+    buatUser('kaprodi', ['program_studi_id' => $this->prodiA->id]);
+    $calon = buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$calon->id}", [
+            'role_id' => $this->roles['kaprodi']->id,
+            'program_studi_id' => $this->prodiB->id,
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.role.name', 'kaprodi');
+});
+
+test('kaprodi tanpa prodi ditolak 422', function () {
+    $calon = buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$calon->id}", ['role_id' => $this->roles['kaprodi']->id])
+        ->assertStatus(422);
+});
+
+test('kadep dan manit hanya boleh dipegang satu user aktif', function (string $jabatan) {
+    buatUser($jabatan);
+    $calon = buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$calon->id}", ['role_id' => $this->roles[$jabatan]->id])
+        ->assertStatus(422);
+})->with(['kadep', 'manit']);
+
+test('jabatan yang dipegang user nonaktif bisa diberikan ke user lain', function () {
+    buatUser('kadep', ['is_active' => false]);
+    $calon = buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$calon->id}", ['role_id' => $this->roles['kadep']->id])
+        ->assertOk();
+});
+
+// --- SA-02: periode berjalan (K-35) ---
+
+test('pergantian jabatan ditolak selama periode berjalan', function () {
+    bukaPeriode();
+    $calon = buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$calon->id}", ['role_id' => $this->roles['kadep']->id])
+        ->assertStatus(409);
+});
+
+test('melepas jabatan dan memindah prodi kaprodi ditolak selama periode berjalan', function () {
+    bukaPeriode();
+    $kaprodi = buatUser('kaprodi', ['program_studi_id' => $this->prodiA->id]);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$kaprodi->id}", ['role_id' => $this->roles['staf_akademik']->id])
+        ->assertStatus(409);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$kaprodi->id}", ['program_studi_id' => $this->prodiB->id])
+        ->assertStatus(409);
+});
+
+test('perubahan role non jabatan tetap bisa selama periode berjalan', function () {
+    bukaPeriode();
+    $user = buatUser('mahasiswa');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$user->id}", ['role_id' => $this->roles['staf_akademik']->id])
+        ->assertOk();
+});
+
+// --- SA-02/SA-03: super admin terakhir (K-32) ---
+
+test('super admin terakhir tidak bisa diubah role, dinonaktifkan, atau dihapus', function () {
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$this->admin->id}", ['role_id' => $this->roles['staf_akademik']->id])
+        ->assertStatus(409);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->patchJson("/api/admin/users/{$this->admin->id}/status", ['is_active' => false])
+        ->assertStatus(409);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->deleteJson("/api/admin/users/{$this->admin->id}")
+        ->assertStatus(409);
+
+    expect($this->admin->fresh())
+        ->role_id->toBe($this->roles['super_admin']->id)
+        ->is_active->toBeTrue();
+});
+
+test('super admin nonaktif tidak dihitung sebagai super admin lain', function () {
+    buatUser('super_admin', ['is_active' => false]);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->patchJson("/api/admin/users/{$this->admin->id}/status", ['is_active' => false])
+        ->assertStatus(409);
+});
+
+test('super admin bisa dinonaktifkan kalau masih ada super admin aktif lain', function () {
+    $adminLain = buatUser('super_admin');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->patchJson("/api/admin/users/{$adminLain->id}/status", ['is_active' => false])
+        ->assertOk()
+        ->assertJsonPath('data.is_active', false);
+});
+
+// --- SA-03: nonaktif dan hapus ---
+
+test('menonaktifkan akun mencabut token dan dicatat di riwayat', function () {
+    $staf = buatUser('staf_akademik');
+    $token = $staf->createToken('auth_token')->plainTextToken;
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->patchJson("/api/admin/users/{$staf->id}/status", ['is_active' => false])
+        ->assertOk();
+
+    expect($staf->tokens()->count())->toBe(0)
+        ->and(RiwayatPerubahan::where('target_user_id', $staf->id)->exists())->toBeTrue();
+
+    app('auth')->forgetGuards();
+
+    $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
+});
+
+test('pejabat tidak bisa dinonaktifkan atau dihapus selama periode berjalan', function () {
+    bukaPeriode();
+    $manit = buatUser('manit');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->patchJson("/api/admin/users/{$manit->id}/status", ['is_active' => false])
+        ->assertStatus(409);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->deleteJson("/api/admin/users/{$manit->id}")
+        ->assertStatus(409);
+});
+
+test('mengaktifkan kembali pejabat ditolak kalau jabatannya sudah dipegang orang lain', function () {
+    $kadepLama = buatUser('kadep', ['is_active' => false]);
+    buatUser('kadep');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->patchJson("/api/admin/users/{$kadepLama->id}/status", ['is_active' => true])
+        ->assertStatus(422);
+});
+
+test('hapus permanen mencabut token', function () {
+    $staf = buatUser('staf_akademik');
+    $staf->createToken('auth_token');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->deleteJson("/api/admin/users/{$staf->id}")
+        ->assertNoContent();
+
+    $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $staf->id, 'tokenable_type' => User::class]);
+});
+
+test('user yang sudah masuk berita acara terbit tidak bisa dihapus permanen', function () {
+    $mahasiswa = buatUser('mahasiswa', ['program_studi_id' => $this->prodiA->id]);
+    $event = YudisiumEvent::factory()->create(['is_active' => false]);
+    $pengajuan = PengajuanYudisium::factory()->create([
+        'user_id' => $mahasiswa->id,
+        'yudisium_event_id' => $event->id,
+        'status' => 'completed',
+    ]);
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $event->id,
+        'program_studi_id' => $this->prodiA->id,
+        'diajukan_by' => $this->admin->id,
+        'status' => 'completed',
+    ]);
+    $beritaAcara->pengajuan()->attach($pengajuan->id);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->deleteJson("/api/admin/users/{$mahasiswa->id}")
+        ->assertStatus(409);
+
+    $this->assertDatabaseHas('users', ['id' => $mahasiswa->id]);
+});
+
+// --- SA-04 ---
+
+test('riwayat akun menampilkan 4 aktivitas terbaru sebagai pelaku maupun sasaran', function () {
+    $staf = buatUser('staf_akademik');
+
+    foreach (range(1, 3) as $urutan) {
+        RiwayatPerubahan::factory()->create(['user_id' => $staf->id, 'ringkasan' => "pelaku {$urutan}", 'created_at' => now()->subMinutes(10 - $urutan)]);
+    }
+    foreach (range(1, 2) as $urutan) {
+        RiwayatPerubahan::factory()->create(['user_id' => $this->admin->id, 'target_user_id' => $staf->id, 'ringkasan' => "sasaran {$urutan}", 'created_at' => now()->subMinutes(5 - $urutan)]);
+    }
+    RiwayatPerubahan::factory()->create(['user_id' => $this->admin->id, 'ringkasan' => 'tidak terkait']);
+
+    $response = $this->actingAs($this->admin, 'sanctum')
+        ->getJson("/api/admin/users/{$staf->id}/riwayat")
+        ->assertOk()
+        ->assertJsonCount(4, 'data');
+
+    expect($response->json('data.*.ringkasan'))->toBe(['sasaran 2', 'sasaran 1', 'pelaku 3', 'pelaku 2']);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->getJson("/api/admin/users/{$staf->id}/riwayat?limit=10")
+        ->assertJsonCount(5, 'data');
+});
