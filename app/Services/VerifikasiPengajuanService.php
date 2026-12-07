@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\AksiDitolakException;
+use App\Models\BeritaAcara;
 use App\Models\FormField;
 use App\Models\PengajuanFieldValue;
 use App\Models\PengajuanYudisium;
@@ -115,6 +116,26 @@ class VerifikasiPengajuanService
         }
 
         return $pengajuan->fresh(['fieldValues.formField']);
+    }
+
+    /**
+     * Mahasiswa yang datanya ditandai benar otomatis masuk BA prodinya pada periode yang
+     * sama selama BA masih draft (usulan T-29). Kalau BA sudah diajukan, sedang approval,
+     * atau terbit, mahasiswa tidak dimasukkan dan menunggu periode berikutnya.
+     */
+    public function masukkanKeBeritaAcara(PengajuanYudisium $pengajuan): ?BeritaAcara
+    {
+        $pengajuan->loadMissing('user');
+
+        $beritaAcara = BeritaAcara::query()
+            ->where('yudisium_event_id', $pengajuan->yudisium_event_id)
+            ->where('program_studi_id', $pengajuan->user?->program_studi_id)
+            ->where('status', 'draft')
+            ->first();
+
+        $beritaAcara?->pengajuan()->syncWithoutDetaching([$pengajuan->id]);
+
+        return $beritaAcara;
     }
 
     /**

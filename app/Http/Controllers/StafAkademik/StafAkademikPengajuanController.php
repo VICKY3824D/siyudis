@@ -270,10 +270,14 @@ class StafAkademikPengajuanController extends Controller
 
         $pengajuan->load(['user.programStudi']);
 
-        $pengajuan->update([
-            'status' => 'final_checked_akademik',
-            'checked_akademik_by' => $request->user()->id,
-        ]);
+        $beritaAcara = DB::transaction(function () use ($pengajuan, $request) {
+            $pengajuan->update([
+                'status' => 'final_checked_akademik',
+                'checked_akademik_by' => $request->user()->id,
+            ]);
+
+            return $this->verifikasi->masukkanKeBeritaAcara($pengajuan);
+        });
 
         $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
         $namaProdi = $pengajuan->user->programStudi->kode ?? 'Unknown';
@@ -289,7 +293,10 @@ class StafAkademikPengajuanController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Pengajuan berhasil di-checklist dan dirouting ke Kaprodi',
-            'data' => $pengajuan->fresh(['user', 'yudisiumEvent', 'checkedBy']),
+            'data' => [
+                ...$pengajuan->fresh(['user', 'yudisiumEvent', 'checkedBy'])->toArray(),
+                'berita_acara_id' => $beritaAcara?->id,
+            ],
         ]);
     }
 }

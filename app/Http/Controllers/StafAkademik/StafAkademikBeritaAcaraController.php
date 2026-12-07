@@ -46,7 +46,14 @@ class StafAkademikBeritaAcaraController extends Controller
                 ], 422);
             }
 
-            if ($pengajuan->beritaAcara()->exists()) {
+            // Mahasiswa yang sudah otomatis masuk draft BA prodi ini boleh diajukan (usulan T-29)
+            $sudahDiBaLain = $pengajuan->beritaAcara()
+                ->where(fn ($query) => $query->where('berita_acara.status', '!=', 'draft')
+                    ->orWhere('berita_acara.yudisium_event_id', '!=', $validated['yudisium_event_id'])
+                    ->orWhere('berita_acara.program_studi_id', '!=', $validated['program_studi_id']))
+                ->exists();
+
+            if ($sudahDiBaLain) {
                 return response()->json([
                     'status' => 'error',
                     'message' => 'Salah satu pengajuan sudah terdaftar di berita acara lain',
@@ -74,7 +81,7 @@ class StafAkademikBeritaAcaraController extends Controller
                 'diajukan_at' => now(),
             ])->save();
 
-            $beritaAcara->pengajuan()->attach($validated['pengajuan_ids']);
+            $beritaAcara->pengajuan()->syncWithoutDetaching($validated['pengajuan_ids']);
 
             return $beritaAcara;
         });
