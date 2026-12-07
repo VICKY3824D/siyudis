@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\BeritaAcaraPdfController;
 use App\Http\Controllers\BeritaAcaraTemplateController;
 use App\Http\Controllers\DosenPembimbingController;
+use App\Http\Controllers\GuideDocumentController;
 use App\Http\Controllers\Kadep\KadepBeritaAcaraController;
 use App\Http\Controllers\Kaprodi\KaprodiBeritaAcaraController;
 use App\Http\Controllers\MahasiswaDashboardController;
@@ -64,6 +65,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/berita-acara/konfirmasi', [PengajuanKonfirmasiController::class, 'konfirmasiBeritaAcara']);
         Route::post('/berita-acara/catatan-revisi', [PengajuanKonfirmasiController::class, 'catatanRevisiBeritaAcara']);
     });
+
+    // Panduan dan template unduhan (GLB-06); izin unggah/hapus dicek per kategori
+    Route::get('/panduan', [GuideDocumentController::class, 'index']);
+    Route::get('/panduan/{guideDocument}/unduh', [GuideDocumentController::class, 'unduh']);
+    Route::post('/panduan', [GuideDocumentController::class, 'store']);
+    Route::delete('/panduan/{guideDocument}', [GuideDocumentController::class, 'destroy']);
 
     // Upload Dokumen
     Route::post('/uploads', [UploadController::class, 'store']);
