@@ -20,6 +20,13 @@ function setujuiKaprodi(BeritaAcara $beritaAcara, User $kaprodi): void
     setujuiRole($beritaAcara, $kaprodi, 'kaprodi');
 }
 
+function setujuiManit(BeritaAcara $beritaAcara, User $kaprodi, User $manit): void
+{
+    setujuiKaprodi($beritaAcara, $kaprodi);
+    $beritaAcara->update(['status' => 'approved_manit']);
+    setujuiRole($beritaAcara, $manit, 'manit');
+}
+
 function setujuiRole(BeritaAcara $beritaAcara, User $user, string $role): void
 {
     BeritaAcaraApproval::factory()->create([
@@ -48,9 +55,11 @@ beforeEach(function () {
     $this->manit = User::factory()->create(['role_id' => $roles['manit']->id]);
     $this->kadep = User::factory()->create(['role_id' => $roles['kadep']->id]);
 
-    // Semua approver sudah upload e-signature (prasyarat approve)
+    // Semua approver sudah upload e-signature dan filenya ada di storage (prasyarat approve)
+    Storage::fake('public');
     foreach ([$this->kaprodiA, $this->kaprodiB, $this->manit, $this->kadep] as $approver) {
         TandaTangan::create(['user_id' => $approver->id, 'file_path' => "tanda-tangan/{$approver->id}.png"]);
+        Storage::disk('public')->put("tanda-tangan/{$approver->id}.png", 'ttd');
     }
 
     $event = YudisiumEvent::factory()->create();
@@ -129,6 +138,17 @@ test('kaprodi tidak dapat approve tanpa e-signature', function () {
     expect($this->ba->fresh()->status)->toBe('diajukan');
 });
 
+test('approve ditolak kalau file tanda tangan tidak ada di storage (N-07)', function () {
+    Storage::disk('public')->delete("tanda-tangan/{$this->kaprodiA->id}.png");
+
+    $this->actingAs($this->kaprodiA, 'sanctum')
+        ->patchJson("/api/kaprodi/berita-acara/{$this->ba->id}/approve")
+        ->assertStatus(422);
+
+    expect($this->ba->fresh()->status)->toBe('diajukan')
+        ->and($this->ba->approvals()->count())->toBe(0);
+});
+
 test('kaprodi tidak dapat approve dua kali', function () {
     $url = "/api/kaprodi/berita-acara/{$this->ba->id}/approve";
 
@@ -180,7 +200,7 @@ test('role lain tidak dapat mengakses endpoint approval', function () {
     $this->actingAs($this->kaprodiA, 'sanctum')->getJson('/api/kadep/berita-acara')->assertForbidden();
 });
 
-// --- Manit & Kadep (paralel) ---
+// --- Manit lalu Kadep (berjenjang, K-10) ---
 
 test('manit tidak dapat approve sebelum kaprodi approve', function () {
     $this->actingAs($this->manit, 'sanctum')
@@ -200,7 +220,7 @@ test('manit hanya melihat berita acara yang menunggu approval-nya', function () 
         ->getJson('/api/manit/berita-acara')
         ->assertJsonCount(1, 'data.data');
 
-    setujuiRole($this->ba, $this->manit, 'manit');
+    $this->ba->update(['status' => 'approved_manit']);
 
     $this->actingAs($this->manit, 'sanctum')
         ->getJson('/api/manit/berita-acara')
@@ -213,7 +233,7 @@ test('manit tidak dapat membuka detail berita acara yang belum disetujui kaprodi
         ->assertStatus(409);
 });
 
-test('approve manit saja belum menyelesaikan berita acara', function () {
+test('approve manit meneruskan berita acara ke kadep', function () {
     setujuiKaprodi($this->ba, $this->kaprodiA);
 
     $this->actingAs($this->manit, 'sanctum')
@@ -221,21 +241,38 @@ test('approve manit saja belum menyelesaikan berita acara', function () {
         ->assertOk();
 
     $ba = $this->ba->fresh();
-    expect($ba->status)->toBe('approved_kaprodi')
+    expect($ba->status)->toBe('approved_manit')
         ->and($ba->hasApproved('manit'))->toBeTrue()
         ->and($ba->hasApproved('kadep'))->toBeFalse();
+
+    $this->actingAs($this->kadep, 'sanctum')
+        ->getJson('/api/kadep/berita-acara')
+        ->assertJsonCount(1, 'data.data');
 });
 
-test('berita acara completed setelah manit dan kadep approve, urutan bebas', function () {
+test('kadep tidak dapat approve sebelum manit approve (K-10)', function () {
     setujuiKaprodi($this->ba, $this->kaprodiA);
 
     $this->actingAs($this->kadep, 'sanctum')
         ->patchJson("/api/kadep/berita-acara/{$this->ba->id}/approve")
-        ->assertOk();
+        ->assertStatus(409);
+
+    $this->actingAs($this->kadep, 'sanctum')
+        ->getJson("/api/kadep/berita-acara/{$this->ba->id}")
+        ->assertStatus(409);
+
     expect($this->ba->fresh()->status)->toBe('approved_kaprodi');
+});
+
+test('berita acara completed setelah kaprodi, manit, lalu kadep approve', function () {
+    setujuiKaprodi($this->ba, $this->kaprodiA);
 
     $this->actingAs($this->manit, 'sanctum')
         ->patchJson("/api/manit/berita-acara/{$this->ba->id}/approve")
+        ->assertOk();
+
+    $this->actingAs($this->kadep, 'sanctum')
+        ->patchJson("/api/kadep/berita-acara/{$this->ba->id}/approve")
         ->assertOk();
 
     $ba = $this->ba->fresh();
@@ -247,8 +284,7 @@ test('berita acara completed setelah manit dan kadep approve, urutan bebas', fun
 });
 
 test('manit tidak dapat approve dua kali', function () {
-    setujuiKaprodi($this->ba, $this->kaprodiA);
-    setujuiRole($this->ba, $this->manit, 'manit');
+    setujuiManit($this->ba, $this->kaprodiA, $this->manit);
 
     $this->actingAs($this->manit, 'sanctum')
         ->patchJson("/api/manit/berita-acara/{$this->ba->id}/approve")
@@ -265,8 +301,7 @@ test('manit tidak dapat approve tanpa e-signature', function () {
 });
 
 test('reject kadep menyimpan riwayat cycle dan melepas mahasiswa dari berita acara', function () {
-    setujuiKaprodi($this->ba, $this->kaprodiA);
-    setujuiRole($this->ba, $this->manit, 'manit');
+    setujuiManit($this->ba, $this->kaprodiA, $this->manit);
 
     $this->actingAs($this->kadep, 'sanctum')
         ->patchJson("/api/kadep/berita-acara/{$this->ba->id}/reject", [

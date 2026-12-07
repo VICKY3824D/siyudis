@@ -18,67 +18,53 @@ class BeritaAcaraApprovalService
 
     public const APPROVED_KAPRODI = 'approved_kaprodi';
 
+    public const APPROVED_MANIT = 'approved_manit';
+
     public const COMPLETED = 'completed';
 
     public const DITOLAK = 'ditolak';
 
+    /**
+     * Alur berjenjang Kaprodi, lalu Manit, lalu Kadep (K-10): status yang ditunggu
+     * tiap role dan status setelah role itu menyetujui.
+     *
+     * @var array<string, array{menunggu: string, berikutnya: string}>
+     */
+    public const TAHAP = [
+        'kaprodi' => ['menunggu' => self::DIAJUKAN, 'berikutnya' => self::APPROVED_KAPRODI],
+        'manit' => ['menunggu' => self::APPROVED_KAPRODI, 'berikutnya' => self::APPROVED_MANIT],
+        'kadep' => ['menunggu' => self::APPROVED_MANIT, 'berikutnya' => self::COMPLETED],
+    ];
+
     public function __construct(private PencatatRiwayat $pencatat) {}
 
-    public function approveKaprodi(BeritaAcara $beritaAcara, User $user): BeritaAcara
-    {
-        return $this->transition($beritaAcara, function (BeritaAcara $ba) use ($user) {
-            $this->ensureStatus($ba, self::DIAJUKAN, 'di-approve Kaprodi');
-            $this->recordApproval($ba, $user, 'kaprodi');
-            $ba->status = self::APPROVED_KAPRODI;
-            $ba->save();
-            $this->catatPengesahan($ba, $user, 'kaprodi');
-        });
-    }
-
     /**
-     * Approve Manit/Kadep (paralel, urutan bebas). Status jadi "completed"
-     * hanya kalau keduanya sudah approve.
-     *
-     * @param  'manit'|'kadep'  $role
+     * @param  'kaprodi'|'manit'|'kadep'  $role
      */
-    public function approveParalel(BeritaAcara $beritaAcara, User $user, string $role): BeritaAcara
+    public function approve(BeritaAcara $beritaAcara, User $user, string $role): BeritaAcara
     {
         return $this->transition($beritaAcara, function (BeritaAcara $ba) use ($user, $role) {
-            $label = ucfirst($role);
-
-            $this->ensureStatus($ba, self::APPROVED_KAPRODI, "di-approve {$label}");
-
-            if ($ba->hasApproved($role)) {
-                throw new ApprovalException("Berita acara ini sudah diproses {$label} sebelumnya.", 409);
-            }
-
+            $this->ensureStatus($ba, self::TAHAP[$role]['menunggu'], 'di-approve '.ucfirst($role));
             $this->recordApproval($ba, $user, $role);
 
-            if ($ba->hasApproved('manit') && $ba->hasApproved('kadep')) {
-                $ba->status = self::COMPLETED;
+            $ba->status = self::TAHAP[$role]['berikutnya'];
+            $ba->save();
+
+            if ($ba->status === self::COMPLETED) {
                 $this->setStatusPengajuan($ba, 'completed');
             }
 
-            $ba->save();
             $this->catatPengesahan($ba, $user, $role);
         });
     }
 
-    public function rejectKaprodi(BeritaAcara $beritaAcara, User $user, string $catatan): BeritaAcara
-    {
-        return $this->transition($beritaAcara, function (BeritaAcara $ba) use ($user, $catatan) {
-            $this->ensureStatus($ba, self::DIAJUKAN, 'direject Kaprodi');
-            $this->resetKeStafAkademik($ba, $user, 'kaprodi', $catatan);
-        });
-    }
-
     /**
-     * @param  'manit'|'kadep'  $role
+     * @param  'kaprodi'|'manit'|'kadep'  $role
      */
-    public function rejectParalel(BeritaAcara $beritaAcara, User $user, string $catatan, string $role): BeritaAcara
+    public function reject(BeritaAcara $beritaAcara, User $user, string $catatan, string $role): BeritaAcara
     {
         return $this->transition($beritaAcara, function (BeritaAcara $ba) use ($user, $catatan, $role) {
-            $this->ensureStatus($ba, self::APPROVED_KAPRODI, 'direject '.ucfirst($role));
+            $this->ensureStatus($ba, self::TAHAP[$role]['menunggu'], 'direject '.ucfirst($role));
             $this->resetKeStafAkademik($ba, $user, $role, $catatan);
         });
     }
@@ -183,6 +169,13 @@ class BeritaAcaraApprovalService
             throw new ApprovalException('Anda belum mengupload e-signature. Upload dulu lewat POST /signature.', 422);
         }
 
+        // Approve tanpa file tanda tangan akan menghasilkan dokumen tanpa tanda tangan (N-07)
+        $path = $tandaTangan->getRawOriginal('file_path');
+
+        if (! $path || ! Storage::disk('public')->exists($path)) {
+            throw new ApprovalException('File e-signature Anda tidak ditemukan. Unggah ulang tanda tangan sebelum menyetujui.', 422);
+        }
+
         return $tandaTangan;
     }
 
@@ -190,13 +183,9 @@ class BeritaAcaraApprovalService
      * Salin file tanda tangan ke path snapshot terpisah agar tidak terpengaruh
      * ketika pejabat mengganti atau menghapus e-signature di kemudian hari.
      */
-    private function snapshotSignature(BeritaAcara $ba, TandaTangan $tandaTangan, string $role, int $cycle): ?string
+    private function snapshotSignature(BeritaAcara $ba, TandaTangan $tandaTangan, string $role, int $cycle): string
     {
         $sourcePath = $tandaTangan->getRawOriginal('file_path');
-
-        if (! $sourcePath || ! Storage::disk('public')->exists($sourcePath)) {
-            return null;
-        }
 
         $extension = pathinfo($sourcePath, PATHINFO_EXTENSION);
         $filename = "ba-{$ba->id}-c{$cycle}-{$role}-".Str::uuid().($extension !== '' ? ".{$extension}" : '');
@@ -208,8 +197,8 @@ class BeritaAcaraApprovalService
     }
 
     /**
-     * Jalankan perubahan status dalam transaksi + row lock, supaya approve
-     * Manit dan Kadep yang masuk bersamaan tidak saling menimpa.
+     * Jalankan perubahan status dalam transaksi + row lock, supaya dua aksi
+     * yang masuk bersamaan pada BA yang sama tidak saling menimpa.
      */
     private function transition(BeritaAcara $ba, callable $callback): BeritaAcara
     {
