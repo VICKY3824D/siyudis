@@ -97,24 +97,30 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/berita-acara/{beritaAcara}', [StafAkademikBeritaAcaraController::class, 'update']);
     });
 
-    // Approval per berita acara: Kaprodi (prodi sendiri) -> Manit & Kadep (paralel)
+    // Approval per berita acara berjenjang: Kaprodi (prodi sendiri) -> Manit -> Kadep
     Route::middleware('role:kaprodi')->prefix('kaprodi')->group(function () {
         Route::get('/berita-acara', [KaprodiBeritaAcaraController::class, 'index']);
+        Route::get('/berita-acara/status-prodi', [KaprodiBeritaAcaraController::class, 'statusProdi']);
         Route::get('/berita-acara/{beritaAcara}', [KaprodiBeritaAcaraController::class, 'show']);
+        Route::get('/berita-acara/{beritaAcara}/mahasiswa', [KaprodiBeritaAcaraController::class, 'mahasiswa']);
         Route::patch('/berita-acara/{beritaAcara}/approve', [KaprodiBeritaAcaraController::class, 'approve']);
         Route::patch('/berita-acara/{beritaAcara}/reject', [KaprodiBeritaAcaraController::class, 'reject']);
     });
 
     Route::middleware('role:manit')->prefix('manit')->group(function () {
         Route::get('/berita-acara', [ManitBeritaAcaraController::class, 'index']);
+        Route::get('/berita-acara/status-prodi', [ManitBeritaAcaraController::class, 'statusProdi']);
         Route::get('/berita-acara/{beritaAcara}', [ManitBeritaAcaraController::class, 'show']);
+        Route::get('/berita-acara/{beritaAcara}/mahasiswa', [ManitBeritaAcaraController::class, 'mahasiswa']);
         Route::patch('/berita-acara/{beritaAcara}/approve', [ManitBeritaAcaraController::class, 'approve']);
         Route::patch('/berita-acara/{beritaAcara}/reject', [ManitBeritaAcaraController::class, 'reject']);
     });
 
     Route::middleware('role:kadep')->prefix('kadep')->group(function () {
         Route::get('/berita-acara', [KadepBeritaAcaraController::class, 'index']);
+        Route::get('/berita-acara/status-prodi', [KadepBeritaAcaraController::class, 'statusProdi']);
         Route::get('/berita-acara/{beritaAcara}', [KadepBeritaAcaraController::class, 'show']);
+        Route::get('/berita-acara/{beritaAcara}/mahasiswa', [KadepBeritaAcaraController::class, 'mahasiswa']);
         Route::patch('/berita-acara/{beritaAcara}/approve', [KadepBeritaAcaraController::class, 'approve']);
         Route::patch('/berita-acara/{beritaAcara}/reject', [KadepBeritaAcaraController::class, 'reject']);
     });
