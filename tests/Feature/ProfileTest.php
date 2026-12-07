@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\PengajuanYudisium;
 use App\Models\ProgramStudi;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\YudisiumEvent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -73,7 +75,7 @@ test('authenticated user can view profile via /api/profile and /api/me', functio
         ]);
 });
 
-test('user can update nama, nomor_induk, and program_studi_id via PUT /api/profile', function () {
+test('user can update nomor_induk and program_studi_id via PUT /api/profile while nama stays read-only', function () {
     Sanctum::actingAs($this->user);
 
     $payload = [
@@ -89,7 +91,7 @@ test('user can update nama, nomor_induk, and program_studi_id via PUT /api/profi
             'status' => 'success',
             'message' => 'Profil berhasil diperbarui',
             'data' => [
-                'nama' => 'Budi Santoso Updated',
+                'nama' => 'Budi Santoso',
                 'nomor_induk' => '21/654321/TK/00002',
                 'program_studi_id' => $this->prodi2->id,
             ],
@@ -97,7 +99,7 @@ test('user can update nama, nomor_induk, and program_studi_id via PUT /api/profi
 
     $this->assertDatabaseHas('users', [
         'id' => $this->user->id,
-        'nama' => 'Budi Santoso Updated',
+        'nama' => 'Budi Santoso',
         'nomor_induk' => '21/654321/TK/00002',
         'program_studi_id' => $this->prodi2->id,
     ]);
@@ -107,7 +109,7 @@ test('user can update profile via PATCH /api/me', function () {
     Sanctum::actingAs($this->user);
 
     $response = $this->patchJson('/api/me', [
-        'nama' => 'Nama Baru via Me',
+        'nomor_induk' => '21/777777/TK/00007',
     ]);
 
     $response->assertOk()
@@ -115,13 +117,13 @@ test('user can update profile via PATCH /api/me', function () {
             'status' => 'success',
             'message' => 'Profil berhasil diperbarui',
             'data' => [
-                'nama' => 'Nama Baru via Me',
+                'nomor_induk' => '21/777777/TK/00007',
             ],
         ]);
 
     $this->assertDatabaseHas('users', [
         'id' => $this->user->id,
-        'nama' => 'Nama Baru via Me',
+        'nomor_induk' => '21/777777/TK/00007',
     ]);
 });
 
@@ -140,14 +142,14 @@ test('user can keep own nomor_induk when updating other fields', function () {
     Sanctum::actingAs($this->user);
 
     $response = $this->putJson('/api/profile', [
-        'nama' => 'Budi Only Changed Name',
+        'program_studi_id' => $this->prodi2->id,
         'nomor_induk' => $this->user->nomor_induk,
     ]);
 
     $response->assertOk();
     $this->assertDatabaseHas('users', [
         'id' => $this->user->id,
-        'nama' => 'Budi Only Changed Name',
+        'program_studi_id' => $this->prodi2->id,
         'nomor_induk' => $this->user->nomor_induk,
     ]);
 });
@@ -223,9 +225,41 @@ test('kaprodi cannot change own program_studi_id via profile update endpoint', f
     $response->assertOk();
     $this->assertDatabaseHas('users', [
         'id' => $kaprodi->id,
-        'nama' => 'Kaprodi Baru',
         'program_studi_id' => $this->prodi1->id,
     ]);
+});
+
+test('nama dan email dari SSO tidak bisa diubah lewat profil (N-04)', function () {
+    Sanctum::actingAs($this->user);
+
+    $this->putJson('/api/profile', [
+        'nama' => 'Nama Palsu',
+        'email' => 'palsu@mail.ugm.ac.id',
+    ])->assertOk();
+
+    $this->assertDatabaseHas('users', [
+        'id' => $this->user->id,
+        'nama' => 'Budi Santoso',
+        'email' => 'budi@mail.ugm.ac.id',
+    ]);
+});
+
+test('prodi mahasiswa terkunci setelah punya pengajuan', function () {
+    PengajuanYudisium::factory()->create([
+        'user_id' => $this->user->id,
+        'yudisium_event_id' => YudisiumEvent::factory()->create()->id,
+        'status' => 'submitted',
+    ]);
+    Sanctum::actingAs($this->user);
+
+    $this->putJson('/api/profile', ['program_studi_id' => $this->prodi2->id])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['program_studi_id']);
+
+    $this->putJson('/api/profile', ['program_studi_id' => $this->prodi1->id])
+        ->assertOk();
+
+    expect($this->user->fresh()->program_studi_id)->toBe($this->prodi1->id);
 });
 
 test('role_id cannot be modified via profile update endpoint', function () {
