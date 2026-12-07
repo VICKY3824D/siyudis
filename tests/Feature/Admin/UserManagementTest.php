@@ -7,6 +7,7 @@ use App\Models\RiwayatPerubahan;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\YudisiumEvent;
+use Illuminate\Database\QueryException;
 
 beforeEach(function () {
     $this->roles = collect(['super_admin', 'staf_akademik', 'mahasiswa', 'kaprodi', 'manit', 'kadep'])
@@ -272,4 +273,21 @@ test('riwayat akun menampilkan 4 aktivitas terbaru sebagai pelaku maupun sasaran
     $this->actingAs($this->admin, 'sanctum')
         ->getJson("/api/admin/users/{$staf->id}/riwayat?limit=10")
         ->assertJsonCount(5, 'data');
+});
+
+// --- Usulan T-18: jabatan unik di database ---
+
+test('database menolak kaprodi aktif kedua untuk prodi yang sama (usulan T-18)', function () {
+    buatUser('kaprodi', ['program_studi_id' => $this->prodiA->id]);
+
+    expect(fn () => buatUser('kaprodi', ['program_studi_id' => $this->prodiA->id]))
+        ->toThrow(QueryException::class);
+});
+
+test('database menolak kadep aktif kedua tapi menerima kadep nonaktif (usulan T-18)', function () {
+    $kadep = buatUser('kadep');
+    buatUser('kadep', ['is_active' => false]);
+
+    expect(fn () => buatUser('kadep'))->toThrow(QueryException::class)
+        ->and($kadep->fresh()->kunci_jabatan)->toBe('kadep');
 });

@@ -52,6 +52,34 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * Isi kunci_jabatan setiap kali user disimpan (usulan T-18), sehingga unique index
+     * di database ikut menolak Kaprodi kedua per prodi, Kadep kedua, atau Manit kedua.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (User $user): void {
+            $user->kunci_jabatan = $user->hitungKunciJabatan();
+        });
+    }
+
+    private function hitungKunciJabatan(): ?string
+    {
+        if (! ($this->is_active ?? true) || ! $this->role_id) {
+            return null;
+        }
+
+        $role = $this->relationLoaded('role') && $this->role?->id === (int) $this->role_id
+            ? $this->role->name
+            : Role::query()->whereKey($this->role_id)->value('name');
+
+        return match ($role) {
+            'kaprodi' => $this->program_studi_id ? "kaprodi-{$this->program_studi_id}" : null,
+            'kadep', 'manit' => $role,
+            default => null,
+        };
+    }
+
     /* ==================== RELASI ELOQUENT ==================== */
 
     /**
