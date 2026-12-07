@@ -12,6 +12,7 @@ use App\Http\Controllers\BeritaAcaraTemplateController;
 use App\Http\Controllers\DosenPembimbingController;
 use App\Http\Controllers\Kadep\KadepBeritaAcaraController;
 use App\Http\Controllers\Kaprodi\KaprodiBeritaAcaraController;
+use App\Http\Controllers\MahasiswaDashboardController;
 use App\Http\Controllers\Manit\ManitBeritaAcaraController;
 use App\Http\Controllers\PengajuanKonfirmasiController;
 use App\Http\Controllers\PengajuanYudisiumController;
@@ -54,7 +55,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/pengajuan', [PengajuanYudisiumController::class, 'update']);
     });
 
-    // Konfirmasi Data Penilaian (Mahasiswa)
+    Route::get('/mahasiswa/dashboard', MahasiswaDashboardController::class)->middleware('role:mahasiswa');
+
+    // Draft BA dan konfirmasi data di dalamnya (Mahasiswa)
     Route::middleware('role:mahasiswa')->prefix('pengajuan/me')->group(function () {
         Route::get('/berita-acara', [PengajuanKonfirmasiController::class, 'beritaAcara']);
         Route::post('/berita-acara/konfirmasi', [PengajuanKonfirmasiController::class, 'konfirmasiBeritaAcara']);

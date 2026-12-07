@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\YudisiumEvent;
 use App\Services\DokumenPengajuan;
 use App\Services\PencatatRiwayat;
+use App\Services\TrackerPengajuanService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,10 @@ use Illuminate\Validation\ValidationException;
 
 class PengajuanYudisiumController extends Controller
 {
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(
+        private PencatatRiwayat $pencatat,
+        private TrackerPengajuanService $tracker,
+    ) {}
 
     /**
      * Ambil struktur form dinamis (field pengajuan) sesuai event yudisium
@@ -227,8 +231,9 @@ class PengajuanYudisiumController extends Controller
      */
     public function me(Request $request): JsonResponse
     {
-        $pengajuan = PengajuanYudisium::with(['yudisiumEvent', 'fieldValues.formField'])
+        $pengajuan = PengajuanYudisium::with(['yudisiumEvent', 'fieldValues.formField', 'dataBeritaAcara'])
             ->where('user_id', $request->user()->id)
+            ->latest('id')
             ->first();
 
         if (! $pengajuan) {
@@ -238,9 +243,13 @@ class PengajuanYudisiumController extends Controller
             ], 404);
         }
 
+        // Detail pengajuan sendiri: data, dokumen (dokumen_url per isian), dan tracker (MHS-05)
         return response()->json([
             'status' => 'success',
-            'data' => $pengajuan,
+            'data' => [
+                ...$pengajuan->toArray(),
+                'tracker' => $this->tracker->untuk($pengajuan),
+            ],
         ]);
     }
 
