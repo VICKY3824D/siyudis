@@ -83,6 +83,7 @@ class StafAkademikPengajuanController extends Controller
             'yudisiumEvent',
             'fieldValues.formField',
             'dataBeritaAcara',
+            'notificationLogs' => fn ($query) => $query->latest('id'),
         ]);
 
         return response()->json([

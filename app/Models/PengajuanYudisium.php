@@ -87,6 +87,11 @@ class PengajuanYudisium extends Model
         return $this->beritaAcara()->latest('berita_acara.id')->first();
     }
 
+    public function notificationLogs(): HasMany
+    {
+        return $this->hasMany(NotificationLog::class, 'pengajuan_id');
+    }
+
     public function riwayatPerubahan(): HasMany
     {
         return $this->hasMany(RiwayatPerubahan::class, 'pengajuan_id');

@@ -17,6 +17,7 @@ use App\Http\Controllers\PengajuanKonfirmasiController;
 use App\Http\Controllers\PengajuanYudisiumController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProgramStudiController;
+use App\Http\Controllers\StafAkademik\NotifikasiController;
 use App\Http\Controllers\StafAkademik\StafAkademikBeritaAcaraController;
 use App\Http\Controllers\StafAkademik\StafAkademikPengajuanController;
 use App\Http\Controllers\TandaTanganController;
@@ -84,6 +85,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/pengajuan/{pengajuan}/penilaian', [StafAkademikPengajuanController::class, 'storePenilaian']);
         Route::post('/pengajuan/{pengajuan}/kirim-konfirmasi', [StafAkademikPengajuanController::class, 'kirimKonfirmasi']);
         Route::post('/pengajuan/{pengajuan}/checklist', [StafAkademikPengajuanController::class, 'checklist']);
+
+        Route::get('/notifikasi', [NotifikasiController::class, 'index']);
+        Route::post('/notifikasi/{notificationLog}/kirim-ulang', [NotifikasiController::class, 'kirimUlang']);
 
         Route::post('/yudisium-events', [YudisiumEventController::class, 'store']);
         Route::patch('/yudisium-events/{event}', [YudisiumEventController::class, 'update']);
