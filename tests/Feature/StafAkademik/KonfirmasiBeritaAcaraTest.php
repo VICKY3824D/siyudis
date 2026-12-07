@@ -138,3 +138,32 @@ test('BA dikirim ke Kaprodi setelah atribut lengkap dan semua konfirmasi (STF-16
 
     expect($this->beritaAcara->fresh()->diajukan_at)->not->toBeNull();
 });
+
+function ubahIpk(float $ipk)
+{
+    return test()->actingAs(test()->staf, 'sanctum')
+        ->putJson('/api/staf-akademik/pengajuan/'.test()->pengajuan->id.'/penilaian', [
+            ...DataBeritaAcaraMahasiswa::first()->only(['persen_nilai_d', 'sks_ditempuh', 'similarity_index', 'skor_bahasa_inggris', 'status_bebas_pelanggaran']),
+            'ipk' => $ipk,
+            'status_judul_pa' => 'disetujui',
+        ]);
+}
+
+test('data yang sudah dikonfirmasi mahasiswa terkunci (usulan T-30)', function () {
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    ubahIpk(3.5)->assertStatus(409);
+
+    expect(statusKonfirmasi())->toBe('dikonfirmasi');
+});
+
+test('saat BA ditolak pejabat, staf boleh mengubah data dan konfirmasinya direset (usulan T-30)', function () {
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+    $this->beritaAcara->update(['status' => 'ditolak']);
+
+    ubahIpk(3.5)->assertOk();
+
+    expect(statusKonfirmasi())->toBe('menunggu');
+});

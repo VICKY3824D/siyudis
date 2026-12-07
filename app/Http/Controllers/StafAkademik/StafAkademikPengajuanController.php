@@ -145,6 +145,15 @@ class StafAkademikPengajuanController extends Controller
             ], 409);
         }
 
+        // Data yang sudah dikonfirmasi mahasiswa terkunci, kecuali BA sedang ditolak pejabat (usulan T-30)
+        if ($beritaAcara?->pivot->status_konfirmasi === BeritaAcara::KONFIRMASI_DIKONFIRMASI
+            && $beritaAcara->status !== BeritaAcara::STATUS_DITOLAK) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Data sudah dikonfirmasi mahasiswa dan terkunci. Data hanya bisa diubah saat berita acara dikembalikan pejabat.',
+            ], 409);
+        }
+
         // Atribut lengkap (predikat, kegiatan, dll.) diisi saat mahasiswa sudah di draft BA (STF-12)
         $diDraftBeritaAcara = $beritaAcara !== null;
 
