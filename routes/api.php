@@ -21,6 +21,7 @@ use App\Http\Controllers\ProgramStudiController;
 use App\Http\Controllers\StafAkademik\NotifikasiController;
 use App\Http\Controllers\StafAkademik\StafAkademikBeritaAcaraController;
 use App\Http\Controllers\StafAkademik\StafAkademikPengajuanController;
+use App\Http\Controllers\StafAkademik\StafDashboardController;
 use App\Http\Controllers\TandaTanganController;
 use App\Http\Controllers\UploadController;
 use Illuminate\Http\Request;
@@ -79,6 +80,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Staf Akademik Routes
     Route::middleware('role:staf_akademik,super_admin')->prefix('staf-akademik')->group(function () {
+        Route::get('/dashboard', StafDashboardController::class);
         Route::get('/pengajuan', [StafAkademikPengajuanController::class, 'index']);
         Route::get('/pengajuan/{pengajuan}', [StafAkademikPengajuanController::class, 'show']);
         Route::post('/pengajuan/{pengajuan}/kembalikan', [StafAkademikPengajuanController::class, 'kembalikan']);

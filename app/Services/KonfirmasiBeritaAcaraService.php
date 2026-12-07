@@ -7,6 +7,7 @@ use App\Models\BeritaAcara;
 use App\Models\NotificationLog;
 use App\Models\PengajuanYudisium;
 use App\Models\User;
+use Illuminate\Support\Collection;
 
 /**
  * Konfirmasi data mahasiswa di dalam BA (usulan T-13): staf mengirim draft (STF-15),
@@ -153,23 +154,7 @@ class KonfirmasiBeritaAcaraService
             throw new AksiDitolakException('Draft berita acara belum dikirim ke mahasiswa.', 422);
         }
 
-        $masalah = [];
-
-        foreach ($mahasiswa as $pengajuan) {
-            $nama = $pengajuan->user?->nama;
-
-            if ($pengajuan->yudisium_event_id !== $beritaAcara->yudisium_event_id) {
-                $masalah[] = "{$nama}: pengajuan dari periode lain";
-            }
-
-            if (! $pengajuan->dataBeritaAcara?->isLengkap()) {
-                $masalah[] = "{$nama}: atribut penilaian belum lengkap";
-            }
-
-            if ($pengajuan->pivot->status_konfirmasi !== BeritaAcara::KONFIRMASI_DIKONFIRMASI) {
-                $masalah[] = "{$nama}: belum mengonfirmasi data";
-            }
-        }
+        $masalah = $this->masalahPengajuan($beritaAcara, $mahasiswa);
 
         if ($masalah !== []) {
             throw new AksiDitolakException('Berita acara belum bisa dikirim ke Kaprodi.', 422, ['masalah' => $masalah]);
@@ -190,6 +175,49 @@ class KonfirmasiBeritaAcaraService
         );
 
         return $beritaAcara;
+    }
+
+    /**
+     * BA siap dikirim ke Kaprodi kalau draft sudah dikirim dan tidak ada masalah pada mahasiswanya.
+     * Dipakai juga oleh dashboard staf (STF-01).
+     */
+    public function siapDiajukan(BeritaAcara $beritaAcara): bool
+    {
+        $mahasiswa = $beritaAcara->relationLoaded('pengajuan')
+            ? $beritaAcara->pengajuan
+            : $beritaAcara->pengajuan()->with(['user', 'dataBeritaAcara'])->get();
+
+        return in_array($beritaAcara->status, BeritaAcara::STATUS_BISA_DIUBAH, true)
+            && $beritaAcara->draft_dikirim_at !== null
+            && $mahasiswa->isNotEmpty()
+            && $this->masalahPengajuan($beritaAcara, $mahasiswa) === [];
+    }
+
+    /**
+     * @param  Collection<int, PengajuanYudisium>  $mahasiswa
+     * @return list<string>
+     */
+    private function masalahPengajuan(BeritaAcara $beritaAcara, Collection $mahasiswa): array
+    {
+        $masalah = [];
+
+        foreach ($mahasiswa as $pengajuan) {
+            $nama = $pengajuan->user?->nama;
+
+            if ($pengajuan->yudisium_event_id !== $beritaAcara->yudisium_event_id) {
+                $masalah[] = "{$nama}: pengajuan dari periode lain";
+            }
+
+            if (! $pengajuan->dataBeritaAcara?->isLengkap()) {
+                $masalah[] = "{$nama}: atribut penilaian belum lengkap";
+            }
+
+            if ($pengajuan->pivot->status_konfirmasi !== BeritaAcara::KONFIRMASI_DIKONFIRMASI) {
+                $masalah[] = "{$nama}: belum mengonfirmasi data";
+            }
+        }
+
+        return $masalah;
     }
 
     private function beritaAcaraMahasiswa(PengajuanYudisium $pengajuan): BeritaAcara
