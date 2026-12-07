@@ -57,6 +57,7 @@ class BeritaAcara extends Model
         'diajukan_by',
         'diajukan_at',
         'draft_dikirim_at',
+        'template_versi',
         'catatan_revisi_internal',
     ];
 

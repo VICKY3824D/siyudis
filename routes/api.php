@@ -137,6 +137,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Berita Acara Template
         Route::get('/program-studi/{prodi}/berita-acara-template', [BeritaAcaraTemplateController::class, 'show']);
         Route::put('/program-studi/{prodi}/berita-acara-template', [BeritaAcaraTemplateController::class, 'update']);
+        Route::post('/program-studi/{prodi}/berita-acara-template/preview', [BeritaAcaraTemplateController::class, 'preview']);
 
         Route::apiResource('forms', FormController::class);
 

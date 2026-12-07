@@ -121,3 +121,12 @@ test('Manit tidak bisa membuka PDF BA yang belum sampai tahapnya', function () {
         ->getJson("/api/berita-acara/{$this->ba->id}/preview")
         ->assertForbidden();
 });
+
+test('BA terbit menyimpan versi template yang dipakai (K-23, usulan K-19)', function () {
+    $this->prodi->update(['berita_acara_template_versi' => 3]);
+
+    $ba = terbitkanLewatKadep();
+    $this->prodi->update(['berita_acara_template_versi' => 4]);
+
+    expect($ba->fresh()->template_versi)->toBe(3);
+});
