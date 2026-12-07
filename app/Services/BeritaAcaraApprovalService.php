@@ -70,8 +70,9 @@ class BeritaAcaraApprovalService
     }
 
     /**
-     * Reject = catat keputusan penolakan pada cycle aktif, majukan current_cycle,
-     * dan lepas mahasiswa agar dapat diajukan kembali pada berita acara baru.
+     * Reject = catat keputusan penolakan pada cycle aktif dan majukan current_cycle.
+     * Mahasiswa tetap di BA; staf memperbaiki lalu mengajukan ulang BA yang sama,
+     * mulai lagi dari Kaprodi (usulan T-27, K-12).
      */
     private function resetKeStafAkademik(BeritaAcara $ba, User $user, string $role, string $catatan): void
     {
@@ -94,9 +95,6 @@ class BeritaAcaraApprovalService
         );
 
         $ba->unsetRelation('approvals');
-
-        $this->setStatusPengajuan($ba, 'checking_akademik');
-        $ba->pengajuan()->detach();
 
         $ba->update([
             'status' => self::DITOLAK,

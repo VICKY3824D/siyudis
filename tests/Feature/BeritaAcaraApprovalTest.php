@@ -2,6 +2,7 @@
 
 use App\Models\BeritaAcara;
 use App\Models\BeritaAcaraApproval;
+use App\Models\DataBeritaAcaraMahasiswa;
 use App\Models\PengajuanYudisium;
 use App\Models\ProgramStudi;
 use App\Models\Role;
@@ -169,14 +170,14 @@ test('kaprodi reject mengembalikan berita acara ke staf akademik', function () {
     expect($ba->status)->toBe('ditolak')
         ->and($ba->current_cycle)->toBe(2)
         ->and($ba->catatan_revisi_internal)->toBe('Dokumen SKS belum sesuai')
-        ->and($ba->pengajuan()->count())->toBe(0)
+        ->and($ba->pengajuan()->count())->toBe(2)
         ->and($rejectRecord)->not->toBeNull()
         ->and($rejectRecord->status)->toBe(BeritaAcaraApproval::STATUS_REJECTED)
         ->and($rejectRecord->catatan)->toBe('Dokumen SKS belum sesuai')
         ->and($rejectRecord->user_id)->toBe($this->kaprodiA->id);
 
-    // Mahasiswa kembali ke tahap staf akademik dan bisa dimasukkan ke berita acara baru
-    $this->pengajuan->each(fn ($p) => expect($p->fresh()->status)->toBe('checking_akademik'));
+    // Mahasiswa tetap di BA yang sama untuk diperbaiki staf (usulan T-27)
+    $this->pengajuan->each(fn ($p) => expect($p->fresh()->status)->toBe('final_checked_akademik'));
 });
 
 test('reject wajib mengisi catatan_revisi_internal', function () {
@@ -300,7 +301,7 @@ test('manit tidak dapat approve tanpa e-signature', function () {
         ->assertStatus(422);
 });
 
-test('reject kadep menyimpan riwayat cycle dan melepas mahasiswa dari berita acara', function () {
+test('reject kadep menyimpan riwayat cycle dan mahasiswa tetap di berita acara (usulan T-27)', function () {
     setujuiManit($this->ba, $this->kaprodiA, $this->manit);
 
     $this->actingAs($this->kadep, 'sanctum')
@@ -320,9 +321,9 @@ test('reject kadep menyimpan riwayat cycle dan melepas mahasiswa dari berita aca
         ->and($ba->hasApproved('manit', 1))->toBeTrue()
         ->and($ba->approvalForRole('kadep', 1)?->status)->toBe(BeritaAcaraApproval::STATUS_REJECTED)
         ->and($ba->approvalForRole('kadep', 1)?->catatan)->toBe('Nilai similarity index perlu dicek ulang')
-        ->and($ba->pengajuan()->count())->toBe(0);
+        ->and($ba->pengajuan()->count())->toBe(2);
 
-    $this->pengajuan->each(fn ($p) => expect($p->fresh()->status)->toBe('checking_akademik'));
+    $this->pengajuan->each(fn ($p) => expect($p->fresh()->status)->toBe('final_checked_akademik'));
 });
 
 test('berita acara yang sudah completed tidak dapat direject', function () {
@@ -418,8 +419,22 @@ test('approval di cycle baru terisolasi dari riwayat approval cycle sebelumnya',
         ->and($ba->approvals)->toHaveCount(3);
     Storage::disk('public')->assertExists($kaprodiC1Snapshot);
 
-    // Simulasi cycle 2 diajukan kembali dan disetujui kaprodi
-    $ba->update(['status' => 'diajukan']);
+    // Staf mengajukan ulang BA yang sama lewat API; approval mulai lagi dari Kaprodi (usulan T-27, K-12)
+    $this->pengajuan->each(fn ($p) => DataBeritaAcaraMahasiswa::factory()->create([
+        'pengajuan_id' => $p->id,
+        'predikat' => 'Sangat Memuaskan',
+        'jenis_tes_bahasa_inggris' => 'TOEFL',
+        'status_kode_etik' => 'Bersih',
+    ]));
+    $ba->update(['draft_dikirim_at' => now()]);
+    $ba->pengajuan()->updateExistingPivot($this->pengajuan->pluck('id')->all(), ['status_konfirmasi' => 'dikonfirmasi']);
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$ba->id}/ajukan")
+        ->assertOk()
+        ->assertJsonPath('data.status', 'diajukan')
+        ->assertJsonPath('data.id', $ba->id);
+
     Storage::disk('public')->put("tanda-tangan/{$this->kaprodiA->id}.png", 'kaprodi-c2');
 
     $this->actingAs($this->kaprodiA, 'sanctum')

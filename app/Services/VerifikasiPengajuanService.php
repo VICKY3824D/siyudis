@@ -120,7 +120,7 @@ class VerifikasiPengajuanService
 
     /**
      * Mahasiswa yang datanya ditandai benar otomatis masuk BA prodinya pada periode yang
-     * sama selama BA masih draft (usulan T-29). Kalau BA sudah diajukan, sedang approval,
+     * sama selama BA masih draft atau dikembalikan pejabat (usulan T-29, T-27). Kalau BA sudah diajukan, sedang approval,
      * atau terbit, mahasiswa tidak dimasukkan dan menunggu periode berikutnya.
      */
     public function masukkanKeBeritaAcara(PengajuanYudisium $pengajuan): ?BeritaAcara
@@ -130,7 +130,7 @@ class VerifikasiPengajuanService
         $beritaAcara = BeritaAcara::query()
             ->where('yudisium_event_id', $pengajuan->yudisium_event_id)
             ->where('program_studi_id', $pengajuan->user?->program_studi_id)
-            ->where('status', 'draft')
+            ->whereIn('status', BeritaAcara::STATUS_BISA_DIUBAH)
             ->first();
 
         $beritaAcara?->pengajuan()->syncWithoutDetaching([$pengajuan->id]);

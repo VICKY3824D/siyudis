@@ -70,3 +70,12 @@ test('mahasiswa yang sudah otomatis masuk draft BA tetap bisa diajukan (usulan T
         ->assertJsonPath('data.status', 'diajukan')
         ->assertJsonCount(1, 'data.pengajuan');
 });
+
+test('tandai benar juga memasukkan mahasiswa ke BA yang sedang dikembalikan pejabat (usulan T-27)', function () {
+    $ditolak = buatBa('ditolak');
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/pengajuan/{$this->pengajuan->id}/checklist")
+        ->assertOk()
+        ->assertJsonPath('data.berita_acara_id', $ditolak->id);
+});

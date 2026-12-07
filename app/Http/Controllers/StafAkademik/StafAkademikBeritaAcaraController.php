@@ -138,7 +138,7 @@ class StafAkademikBeritaAcaraController extends Controller
 
             // Mahasiswa yang sudah otomatis masuk draft BA prodi ini boleh diajukan (usulan T-29)
             $sudahDiBaLain = $pengajuan->beritaAcara()
-                ->where(fn ($query) => $query->where('berita_acara.status', '!=', 'draft')
+                ->where(fn ($query) => $query->whereNotIn('berita_acara.status', BeritaAcara::STATUS_BISA_DIUBAH)
                     ->orWhere('berita_acara.yudisium_event_id', '!=', $validated['yudisium_event_id'])
                     ->orWhere('berita_acara.program_studi_id', '!=', $validated['program_studi_id']))
                 ->exists();
@@ -154,11 +154,11 @@ class StafAkademikBeritaAcaraController extends Controller
         $event = YudisiumEvent::findOrFail($validated['yudisium_event_id']);
 
         $beritaAcara = DB::transaction(function () use ($request, $validated, $event) {
-            // Pakai draft yang dibuat otomatis saat periode dibuat, kalau masih ada
+            // Pakai draft otomatis atau BA yang ditolak untuk prodi + periode ini (usulan T-27)
             $beritaAcara = BeritaAcara::query()
                 ->where('yudisium_event_id', $validated['yudisium_event_id'])
                 ->where('program_studi_id', $validated['program_studi_id'])
-                ->where('status', 'draft')
+                ->whereIn('status', BeritaAcara::STATUS_BISA_DIUBAH)
                 ->lockForUpdate()
                 ->first() ?? new BeritaAcara;
 
