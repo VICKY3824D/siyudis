@@ -11,6 +11,7 @@ use App\Mail\RekapDataMahasiswaMail;
 use App\Models\BeritaAcara;
 use App\Models\DataBeritaAcaraMahasiswa;
 use App\Models\PengajuanYudisium;
+use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
 use App\Services\VerifikasiPengajuanService;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,7 @@ class StafAkademikPengajuanController extends Controller
     public function __construct(
         private PencatatRiwayat $pencatat,
         private VerifikasiPengajuanService $verifikasi,
+        private KonfirmasiBeritaAcaraService $konfirmasiBeritaAcara,
     ) {}
 
     /**
@@ -183,6 +185,11 @@ class StafAkademikPengajuanController extends Controller
                 ];
                 $jumlahPerubahan++;
             }
+        }
+
+        // Mahasiswa yang datanya diubah harus konfirmasi ulang di draft BA (K-36, usulan T-13)
+        if ($jumlahPerubahan > 0) {
+            $this->konfirmasiBeritaAcara->resetKonfirmasi($pengajuan);
         }
 
         $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';

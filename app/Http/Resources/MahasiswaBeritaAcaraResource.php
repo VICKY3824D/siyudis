@@ -26,6 +26,11 @@ class MahasiswaBeritaAcaraResource extends JsonResource
             'nomor_induk' => $this->user?->nomor_induk,
             'predikat' => $penilaian?->predikat,
             'status_atribut' => $penilaian?->isLengkap() ? 'lengkap' : 'belum_lengkap',
+            'status_konfirmasi' => $this->pivot?->status_konfirmasi,
+            'catatan_revisi' => $this->when(
+                $request->user()?->role?->name !== 'mahasiswa',
+                fn () => $this->pivot?->catatan_revisi,
+            ),
             'penilaian' => $penilaian ? new DataPenilaianResource($penilaian) : null,
         ];
     }

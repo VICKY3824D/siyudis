@@ -57,6 +57,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:mahasiswa')->prefix('pengajuan/me')->group(function () {
         Route::get('/rekap', [PengajuanKonfirmasiController::class, 'rekap']);
         Route::get('/berita-acara', [PengajuanKonfirmasiController::class, 'beritaAcara']);
+        Route::post('/berita-acara/konfirmasi', [PengajuanKonfirmasiController::class, 'konfirmasiBeritaAcara']);
+        Route::post('/berita-acara/catatan-revisi', [PengajuanKonfirmasiController::class, 'catatanRevisiBeritaAcara']);
         Route::patch('/konfirmasi', [PengajuanKonfirmasiController::class, 'konfirmasi']);
     });
 
@@ -89,6 +91,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/berita-acara', [StafAkademikBeritaAcaraController::class, 'index']);
         Route::get('/berita-acara/{beritaAcara}', [StafAkademikBeritaAcaraController::class, 'show']);
         Route::get('/berita-acara/{beritaAcara}/catatan', [StafAkademikBeritaAcaraController::class, 'catatan']);
+        Route::post('/berita-acara/{beritaAcara}/kirim-draft', [StafAkademikBeritaAcaraController::class, 'kirimDraft']);
+        Route::post('/berita-acara/{beritaAcara}/ajukan', [StafAkademikBeritaAcaraController::class, 'ajukan']);
         Route::post('/berita-acara', [StafAkademikBeritaAcaraController::class, 'store']);
         Route::patch('/berita-acara/{beritaAcara}', [StafAkademikBeritaAcaraController::class, 'update']);
     });

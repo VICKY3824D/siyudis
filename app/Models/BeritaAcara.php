@@ -20,6 +20,12 @@ class BeritaAcara extends Model
 
     public const STATUS_TERBIT = 'completed';
 
+    public const KONFIRMASI_MENUNGGU = 'menunggu';
+
+    public const KONFIRMASI_DIKONFIRMASI = 'dikonfirmasi';
+
+    public const KONFIRMASI_PERLU_REVISI = 'perlu_revisi';
+
     /**
      * Status BA yang datanya masih boleh diubah staf. Selama approval atau setelah
      * terbit, data penilaian mahasiswa di dalamnya dikunci (STF-12, K-37).
@@ -38,6 +44,7 @@ class BeritaAcara extends Model
         'current_cycle',
         'diajukan_by',
         'diajukan_at',
+        'draft_dikirim_at',
         'catatan_revisi_internal',
     ];
 
@@ -47,6 +54,7 @@ class BeritaAcara extends Model
             'tanggal_surat' => 'date',
             'current_cycle' => 'integer',
             'diajukan_at' => 'datetime',
+            'draft_dikirim_at' => 'datetime',
         ];
     }
 
@@ -63,6 +71,7 @@ class BeritaAcara extends Model
     public function pengajuan(): BelongsToMany
     {
         return $this->belongsToMany(PengajuanYudisium::class, 'berita_acara_pengajuan', 'berita_acara_id', 'pengajuan_id')
+            ->withPivot(['status_konfirmasi', 'catatan_revisi', 'catatan_revisi_at', 'dikonfirmasi_at'])
             ->withTimestamps();
     }
 

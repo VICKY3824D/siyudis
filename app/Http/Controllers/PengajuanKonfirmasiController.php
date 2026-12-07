@@ -2,18 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\CatatanRevisiBeritaAcaraRequest;
 use App\Http\Requests\KonfirmasiMahasiswaRequest;
 use App\Http\Resources\DataPenilaianResource;
 use App\Http\Resources\MahasiswaBeritaAcaraResource;
 use App\Models\BeritaAcara;
 use App\Models\PengajuanYudisium;
+use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PengajuanKonfirmasiController extends Controller
 {
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(
+        private PencatatRiwayat $pencatat,
+        private KonfirmasiBeritaAcaraService $konfirmasiBeritaAcara,
+    ) {}
 
     /**
      * GET data penilaian milik mahasiswa yang login.
@@ -65,8 +70,40 @@ class PengajuanKonfirmasiController extends Controller
                 'program_studi' => $beritaAcara->programStudi?->only(['id', 'nama_prodi']),
                 'yudisium_event' => $beritaAcara->yudisiumEvent?->only(['id', 'nama_event', 'periode']),
                 'pengajuan_id' => $pengajuan->id,
+                'draft_dikirim_at' => $beritaAcara->draft_dikirim_at,
+                'status_konfirmasi' => $beritaAcara->pengajuan->firstWhere('id', $pengajuan->id)?->pivot->status_konfirmasi,
                 'mahasiswa' => MahasiswaBeritaAcaraResource::collection($beritaAcara->pengajuan),
             ],
+        ]);
+    }
+
+    /**
+     * Konfirmasi data mahasiswa di dalam draft BA yang sudah dikirim staf (MHS-09, usulan T-13).
+     */
+    public function konfirmasiBeritaAcara(Request $request): JsonResponse
+    {
+        $pengajuan = PengajuanYudisium::where('user_id', $request->user()->id)->latest('id')->firstOrFail();
+
+        $this->konfirmasiBeritaAcara->konfirmasi($request->user(), $pengajuan);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Data kamu di berita acara berhasil dikonfirmasi.',
+        ]);
+    }
+
+    /**
+     * Catatan revisi draft BA oleh mahasiswa, diteruskan ke staf (MHS-08, K-07, usulan T-13).
+     */
+    public function catatanRevisiBeritaAcara(CatatanRevisiBeritaAcaraRequest $request): JsonResponse
+    {
+        $pengajuan = PengajuanYudisium::where('user_id', $request->user()->id)->latest('id')->firstOrFail();
+
+        $this->konfirmasiBeritaAcara->kirimCatatanRevisi($request->user(), $pengajuan, $request->validated('catatan'));
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Catatan revisi terkirim ke staf akademik.',
         ]);
     }
 

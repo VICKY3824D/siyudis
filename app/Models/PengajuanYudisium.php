@@ -75,6 +75,7 @@ class PengajuanYudisium extends Model
     public function beritaAcara(): BelongsToMany
     {
         return $this->belongsToMany(BeritaAcara::class, 'berita_acara_pengajuan', 'pengajuan_id', 'berita_acara_id')
+            ->withPivot(['status_konfirmasi', 'catatan_revisi', 'catatan_revisi_at', 'dikonfirmasi_at'])
             ->withTimestamps();
     }
 

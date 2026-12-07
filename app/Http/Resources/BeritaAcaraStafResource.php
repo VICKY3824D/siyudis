@@ -28,6 +28,8 @@ class BeritaAcaraStafResource extends JsonResource
             'tanggal_surat' => $this->tanggal_surat?->toDateString(),
             'current_cycle' => $this->current_cycle,
             'diajukan_at' => $this->diajukan_at,
+            'draft_dikirim_at' => $this->draft_dikirim_at,
+            'jumlah_dikonfirmasi' => $mahasiswa->where('pivot.status_konfirmasi', BeritaAcara::KONFIRMASI_DIKONFIRMASI)->count(),
             'program_studi' => $this->programStudi?->only(['id', 'nama_prodi']),
             'yudisium_event' => $this->yudisiumEvent?->only(['id', 'nama_event', 'periode']),
             'jumlah_mahasiswa' => $mahasiswa->count(),

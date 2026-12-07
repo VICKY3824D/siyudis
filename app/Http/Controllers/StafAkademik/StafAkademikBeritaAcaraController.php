@@ -10,6 +10,7 @@ use App\Models\BeritaAcara;
 use App\Models\BeritaAcaraApproval;
 use App\Models\PengajuanYudisium;
 use App\Models\YudisiumEvent;
+use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,10 @@ use Illuminate\Support\Facades\DB;
 
 class StafAkademikBeritaAcaraController extends Controller
 {
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(
+        private PencatatRiwayat $pencatat,
+        private KonfirmasiBeritaAcaraService $konfirmasi,
+    ) {}
 
     /**
      * Daftar BA untuk staf: card per prodi dengan jumlah atribut lengkap dibanding total (N-05, STF-10).
@@ -60,12 +64,46 @@ class StafAkademikBeritaAcaraController extends Controller
             ->orderBy('acted_at')
             ->get(['cycle', 'role', 'approver_nama', 'catatan', 'acted_at']);
 
+        $catatanMahasiswa = $beritaAcara->pengajuan()
+            ->with('user:id,nama,nomor_induk')
+            ->whereNotNull('berita_acara_pengajuan.catatan_revisi')
+            ->get()
+            ->map(fn ($pengajuan) => [
+                'pengajuan_id' => $pengajuan->id,
+                'nama' => $pengajuan->user?->nama,
+                'nomor_induk' => $pengajuan->user?->nomor_induk,
+                'status_konfirmasi' => $pengajuan->pivot->status_konfirmasi,
+                'catatan' => $pengajuan->pivot->catatan_revisi,
+                'dikirim_at' => $pengajuan->pivot->catatan_revisi_at,
+            ]);
+
         return response()->json([
             'status' => 'success',
             'data' => [
+                'catatan_mahasiswa' => $catatanMahasiswa,
                 'catatan_pejabat' => $catatanPejabat,
             ],
         ]);
+    }
+
+    /**
+     * Kirim draft BA ke semua mahasiswa di dalamnya untuk dikonfirmasi (STF-15, usulan T-13).
+     */
+    public function kirimDraft(Request $request, BeritaAcara $beritaAcara): JsonResponse
+    {
+        $this->konfirmasi->kirimDraft($request->user(), $beritaAcara);
+
+        return $this->show($beritaAcara->refresh());
+    }
+
+    /**
+     * Kirim BA ke Kaprodi setelah semua atribut lengkap dan semua mahasiswa konfirmasi (STF-16, usulan T-13).
+     */
+    public function ajukan(Request $request, BeritaAcara $beritaAcara): JsonResponse
+    {
+        $this->konfirmasi->ajukanKeKaprodi($request->user(), $beritaAcara);
+
+        return $this->show($beritaAcara->refresh());
     }
 
     public function store(StoreBeritaAcaraRequest $request): JsonResponse
