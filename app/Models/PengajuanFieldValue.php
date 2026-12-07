@@ -18,18 +18,22 @@ class PengajuanFieldValue extends Model
         'value',
     ];
 
-//    public function pengajuanYudisium(): BelongsTo
-//    {
-//        return $this->belongsTo(PengajuanYudisium::class, 'pengajuan_id');
-//    }
+    //    public function pengajuanYudisium(): BelongsTo
+    //    {
+    //        return $this->belongsTo(PengajuanYudisium::class, 'pengajuan_id');
+    //    }
 
     public function pengajuanYudisium(): BelongsTo
     {
         return $this->belongsTo(PengajuanYudisium::class, 'pengajuan_id');
     }
 
+    /**
+     * Field asal jawaban, termasuk field yang sudah dihapus (soft delete) supaya
+     * jawaban periode lalu tetap punya label (K-39).
+     */
     public function formField(): BelongsTo
     {
-        return $this->belongsTo(FormField::class, 'form_field_id');
+        return $this->belongsTo(FormField::class, 'form_field_id')->withTrashed();
     }
 }

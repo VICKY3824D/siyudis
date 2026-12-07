@@ -56,6 +56,13 @@ class FormController extends Controller
 
     public function destroy(Form $form): JsonResponse
     {
+        if ($form->yudisiumEvents()->exists()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Form tidak dapat dihapus karena sudah dipakai periode yudisium.',
+            ], 409);
+        }
+
         $form->delete();
 
         return response()->json([

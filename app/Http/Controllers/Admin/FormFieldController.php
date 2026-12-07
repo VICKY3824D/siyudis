@@ -65,7 +65,12 @@ class FormFieldController extends Controller
             ], 404);
         }
 
-        $field->delete();
+        // Field yang sudah punya jawaban hanya di-soft delete agar jawaban periode lalu tetap ada (N-01, K-39).
+        if ($field->values()->exists()) {
+            $field->delete();
+        } else {
+            $field->forceDelete();
+        }
 
         return response()->json([
             'status' => 'success',
