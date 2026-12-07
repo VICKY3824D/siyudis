@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateYudisiumEventRequest;
 use App\Models\BeritaAcara;
 use App\Models\ProgramStudi;
 use App\Models\YudisiumEvent;
+use App\Services\PencatatRiwayat;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\DB;
 class YudisiumEventController extends Controller
 {
     private const OVERLAP_MESSAGE = 'Event aktif tumpang tindih dengan periode yudisium lain';
+
+    public function __construct(private PencatatRiwayat $pencatat) {}
 
     /**
      * Menampilkan daftar periode yudisium.
@@ -100,6 +103,14 @@ class YudisiumEventController extends Controller
 
             DB::commit();
 
+            $this->pencatat->catat(
+                $request->user(),
+                'periode',
+                'perubahan_data',
+                $event,
+                "Periode {$event->nama_event} ({$event->periode}) dibuat",
+            );
+
             $event->load('form:id,nama_form');
 
             return response()->json([
@@ -158,7 +169,29 @@ class YudisiumEventController extends Controller
             }
         }
 
+        $nilaiLama = $event->only(array_keys($request->validated()));
+
         $event->update($request->validated());
+
+        $perubahan = collect($event->getChanges())
+            ->except('updated_at')
+            ->mapWithKeys(fn ($nilaiBaru, string $field) => [
+                $field => ['lama' => $nilaiLama[$field] ?? null, 'baru' => $nilaiBaru],
+            ])
+            ->all();
+
+        if ($perubahan !== []) {
+            $this->pencatat->catat(
+                $request->user(),
+                'periode',
+                'perubahan_data',
+                $event,
+                "Periode {$event->nama_event} ({$event->periode}) diperbarui",
+                null,
+                $perubahan,
+            );
+        }
+
         $event->load('form:id,nama_form');
 
         return response()->json([

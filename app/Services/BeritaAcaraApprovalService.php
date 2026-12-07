@@ -22,6 +22,8 @@ class BeritaAcaraApprovalService
 
     public const DITOLAK = 'ditolak';
 
+    public function __construct(private PencatatRiwayat $pencatat) {}
+
     public function approveKaprodi(BeritaAcara $beritaAcara, User $user): BeritaAcara
     {
         return $this->transition($beritaAcara, function (BeritaAcara $ba) use ($user) {
@@ -29,6 +31,7 @@ class BeritaAcaraApprovalService
             $this->recordApproval($ba, $user, 'kaprodi');
             $ba->status = self::APPROVED_KAPRODI;
             $ba->save();
+            $this->catatPengesahan($ba, $user, 'kaprodi');
         });
     }
 
@@ -57,6 +60,7 @@ class BeritaAcaraApprovalService
             }
 
             $ba->save();
+            $this->catatPengesahan($ba, $user, $role);
         });
     }
 
@@ -113,6 +117,26 @@ class BeritaAcaraApprovalService
             'current_cycle' => $cycle + 1,
             'catatan_revisi_internal' => $catatan,
         ]);
+
+        $this->pencatat->catat(
+            $user,
+            'berita_acara',
+            'dikembalikan',
+            $ba,
+            "Berita acara cycle {$cycle} dikembalikan ".ucfirst($role).' ke Staf Akademik',
+            $catatan,
+        );
+    }
+
+    private function catatPengesahan(BeritaAcara $ba, User $user, string $role): void
+    {
+        $this->pencatat->catat(
+            $user,
+            'berita_acara',
+            'pengesahan',
+            $ba,
+            'Berita acara cycle '.($ba->current_cycle ?? 1).' disetujui '.ucfirst($role),
+        );
     }
 
     private function setStatusPengajuan(BeritaAcara $ba, string $status): void

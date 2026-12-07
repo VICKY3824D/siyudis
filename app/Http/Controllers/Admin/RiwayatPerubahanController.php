@@ -15,8 +15,10 @@ class RiwayatPerubahanController extends Controller
             'user:id,nama,email,role_id',
             'user.role:id,name',
             'pengajuan.user:id,nama,nomor_induk,program_studi_id',
-            'pengajuan.user.programStudi:id,nama,kode',
-            'beritaAcara.programStudi:id,nama,kode',
+            'pengajuan.user.programStudi:id,nama_prodi',
+            'beritaAcara.programStudi:id,nama_prodi',
+            'targetUser:id,nama,email',
+            'yudisiumEvent:id,nama_event,periode',
         ])->latest();
 
         if ($request->filled('role_name')) {
@@ -46,10 +48,10 @@ class RiwayatPerubahanController extends Controller
                     $query->where('nama', 'like', "%{$q}%")
                         ->orWhere('email', 'like', "%{$q}%");
                 })
-                ->orWhereHas('pengajuan.user', function ($query) use ($q) {
-                    $query->where('nama', 'like', "%{$q}%")
-                        ->orWhere('nomor_induk', 'like', "%{$q}%");
-                });
+                    ->orWhereHas('pengajuan.user', function ($query) use ($q) {
+                        $query->where('nama', 'like', "%{$q}%")
+                            ->orWhere('nomor_induk', 'like', "%{$q}%");
+                    });
             });
         }
 
@@ -92,10 +94,10 @@ class RiwayatPerubahanController extends Controller
                     $query->where('nama', 'like', "%{$q}%")
                         ->orWhere('email', 'like', "%{$q}%");
                 })
-                ->orWhereHas('pengajuan.user', function ($query) use ($q) {
-                    $query->where('nama', 'like', "%{$q}%")
-                        ->orWhere('nomor_induk', 'like', "%{$q}%");
-                });
+                    ->orWhereHas('pengajuan.user', function ($query) use ($q) {
+                        $query->where('nama', 'like', "%{$q}%")
+                            ->orWhere('nomor_induk', 'like', "%{$q}%");
+                    });
             });
         }
 
@@ -118,8 +120,10 @@ class RiwayatPerubahanController extends Controller
             'user:id,nama,email,role_id',
             'user.role:id,name',
             'pengajuan.user:id,nama,nomor_induk,program_studi_id',
-            'pengajuan.user.programStudi:id,nama,kode',
-            'beritaAcara.programStudi:id,nama,kode',
+            'pengajuan.user.programStudi:id,nama_prodi',
+            'beritaAcara.programStudi:id,nama_prodi',
+            'targetUser:id,nama,email',
+            'yudisiumEvent:id,nama_event,periode',
             'detail',
         ]);
 

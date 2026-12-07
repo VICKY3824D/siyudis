@@ -15,11 +15,14 @@ class RiwayatPerubahan extends Model
 
     protected $fillable = [
         'user_id',
+        'user_nama',
         'role_name',
         'modul',
         'jenis',
         'pengajuan_id',
         'berita_acara_id',
+        'target_user_id',
+        'yudisium_event_id',
         'ringkasan',
         'catatan',
     ];
@@ -37,6 +40,19 @@ class RiwayatPerubahan extends Model
     public function beritaAcara(): BelongsTo
     {
         return $this->belongsTo(BeritaAcara::class, 'berita_acara_id');
+    }
+
+    /**
+     * User yang menjadi sasaran aktivitas (misalnya perubahan role atau status akun).
+     */
+    public function targetUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'target_user_id');
+    }
+
+    public function yudisiumEvent(): BelongsTo
+    {
+        return $this->belongsTo(YudisiumEvent::class, 'yudisium_event_id');
     }
 
     public function detail(): HasMany
