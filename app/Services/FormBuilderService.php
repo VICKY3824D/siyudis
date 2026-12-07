@@ -20,6 +20,7 @@ class FormBuilderService
     public function ubahForm(Form $form, array $data): Form
     {
         $this->pastikanTidakAdaPeriodeBerjalan();
+        $this->pastikanBukanSnapshot($form);
 
         $form->update($data);
 
@@ -30,7 +31,7 @@ class FormBuilderService
     {
         $this->pastikanTidakAdaPeriodeBerjalan();
 
-        if ($form->yudisiumEvents()->exists()) {
+        if ($form->yudisiumEvents()->exists() || $form->snapshots()->whereHas('yudisiumEvents')->exists()) {
             throw new AksiDitolakException('Form tidak dapat dihapus karena sudah dipakai periode yudisium.');
         }
 
@@ -43,6 +44,7 @@ class FormBuilderService
     public function tambahField(Form $form, array $data): FormField
     {
         $this->pastikanTidakAdaPeriodeBerjalan();
+        $this->pastikanBukanSnapshot($form);
 
         $data['order_position'] ??= $form->fields()->max('order_position') + 1;
 
@@ -55,6 +57,7 @@ class FormBuilderService
     public function ubahField(FormField $field, array $data): FormField
     {
         $this->pastikanTidakAdaPeriodeBerjalan();
+        $this->pastikanBukanSnapshot($field->form);
 
         if ($field->is_system) {
             $field->fill(array_intersect_key($data, array_flip(FormField::ATRIBUT_TERKUNCI)));
@@ -72,6 +75,7 @@ class FormBuilderService
     public function hapusField(FormField $field): void
     {
         $this->pastikanTidakAdaPeriodeBerjalan();
+        $this->pastikanBukanSnapshot($field->form);
 
         if ($field->is_system) {
             throw new AksiDitolakException('Field inti tidak dapat dihapus.');
@@ -84,6 +88,13 @@ class FormBuilderService
         }
 
         $field->forceDelete();
+    }
+
+    private function pastikanBukanSnapshot(Form $form): void
+    {
+        if ($form->is_snapshot) {
+            throw new AksiDitolakException('Form ini adalah salinan milik periode yudisium dan tidak dapat diubah.');
+        }
     }
 
     private function pastikanTidakAdaPeriodeBerjalan(): void

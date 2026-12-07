@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\AksiDitolakException;
 use App\Models\BeritaAcara;
+use App\Models\Form;
 use App\Models\ProgramStudi;
 use App\Models\User;
 use App\Models\YudisiumEvent;
@@ -37,6 +38,7 @@ class YudisiumEventService
         $programStudi = $this->ambilProdiWajib();
 
         $event = DB::transaction(function () use ($pelaku, $data, $programStudi) {
+            $data['form_id'] = $this->snapshotForm((int) $data['form_id'])->id;
             $event = YudisiumEvent::create($data);
 
             foreach ($programStudi as $prodi) {
@@ -105,6 +107,17 @@ class YudisiumEventService
         }
 
         return $event;
+    }
+
+    /**
+     * Periode memakai salinan form, sehingga perubahan form builder berlaku mulai
+     * periode berikutnya (usulan T-21). Snapshot yang dipilih langsung tidak disalin lagi.
+     */
+    private function snapshotForm(int $formId): Form
+    {
+        $form = Form::findOrFail($formId);
+
+        return $form->is_snapshot ? $form : $form->buatSnapshot();
     }
 
     private function pastikanTidakAdaPeriodeAktifLain(?YudisiumEvent $kecuali, mixed $tglBuka, mixed $tglTutup): void

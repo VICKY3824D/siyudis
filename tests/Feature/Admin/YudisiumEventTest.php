@@ -102,13 +102,19 @@ test('admin can create a new yudisium event', function () {
             'data' => [
                 'nama_event' => 'Yudisium Periode Gasal',
                 'periode' => '2025/2026',
-                'form_id' => $this->form->id,
             ],
         ]);
 
     $this->assertDatabaseHas('yudisium_events', [
         'nama_event' => 'Yudisium Periode Gasal',
         'periode' => '2025/2026',
+    ]);
+
+    // Periode memakai salinan form template (usulan T-21)
+    $this->assertDatabaseHas('forms', [
+        'id' => $response->json('data.form_id'),
+        'is_snapshot' => true,
+        'sumber_form_id' => $this->form->id,
     ]);
 });
 

@@ -14,9 +14,12 @@ class FormController extends Controller
 {
     public function __construct(private FormBuilderService $formBuilder) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $forms = Form::withCount('fields')->latest()->get();
+        $forms = Form::withCount('fields')
+            ->when(! $request->boolean('termasuk_snapshot'), fn ($query) => $query->where('is_snapshot', false))
+            ->latest()
+            ->get();
 
         return response()->json([
             'status' => 'success',
