@@ -90,6 +90,28 @@ class FormField extends Model
         );
     }
 
+    /**
+     * Field inti nomor WhatsApp mahasiswa (usulan T-19).
+     */
+    public const FIELD_NOMOR_WA = 'No. WA';
+
+    public function isNomorWa(): bool
+    {
+        return $this->is_system && $this->field_name === self::FIELD_NOMOR_WA;
+    }
+
+    /**
+     * Nomor WA diinput tanpa 0 di depan (diawali 8) lalu disimpan sebagai +62 (MHS-04, usulan T-19).
+     * Nilai yang sudah berformat +628... diterima apa adanya. Null kalau format tidak valid.
+     */
+    public static function normalisasiNomorWa(?string $nomor): ?string
+    {
+        $nomor = preg_replace('/[\s-]/', '', (string) $nomor);
+        $nomor = str_starts_with($nomor, '+62') ? substr($nomor, 3) : $nomor;
+
+        return preg_match('/^8\d{8,12}$/', $nomor) ? '+62'.$nomor : null;
+    }
+
     public static function sectionUntukTipe(?string $dataType): string
     {
         return in_array($dataType, self::TIPE_UNGGAH, true) ? self::SECTION_DOKUMEN : self::SECTION_IDENTITAS;

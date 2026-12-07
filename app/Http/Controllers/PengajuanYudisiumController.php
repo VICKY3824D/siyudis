@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StorePengajuanYudisiumRequest;
 use App\Http\Requests\UpdatePengajuanYudisiumRequest;
+use App\Models\FormField;
 use App\Models\PengajuanFieldValue;
 use App\Models\PengajuanYudisium;
 use App\Models\User;
@@ -84,7 +85,7 @@ class PengajuanYudisiumController extends Controller
         $this->validateFieldValues($event, $request->array('field_values'), $user);
 
         try {
-            $pengajuan = $this->simpanPengajuanBaru($user, $event, $request->array('field_values'));
+            $pengajuan = $this->simpanPengajuanBaru($user, $event, $this->normalisasiNilai($event, $request->array('field_values')));
         } catch (UniqueConstraintViolationException) {
             // Submit bersamaan dari akun yang sama: user_id unik di pengajuan_yudisium (MHS-04)
             return response()->json([
@@ -165,7 +166,7 @@ class PengajuanYudisiumController extends Controller
         $jumlahPerubahan = 0;
 
         DB::transaction(function () use ($pengajuan, $request, $nilaiLamaMap, &$perubahanField, &$jumlahPerubahan) {
-            foreach ($request->array('field_values') as $fieldValue) {
+            foreach ($this->normalisasiNilai($pengajuan->yudisiumEvent, $request->array('field_values')) as $fieldValue) {
                 $formFieldId = $fieldValue['form_field_id'];
                 $nilaiBaru = $fieldValue['value'] ?? null;
                 $nilaiLama = $nilaiLamaMap->get($formFieldId);
@@ -233,6 +234,25 @@ class PengajuanYudisiumController extends Controller
      *
      * @param  array<int, array{form_field_id: int, value: mixed}>  $fieldValues
      */
+    /**
+     * Simpan nomor WA dalam format +62 (usulan T-19).
+     *
+     * @param  array<int, array{form_field_id: int, value?: string|null}>  $fieldValues
+     * @return array<int, array{form_field_id: int, value?: string|null}>
+     */
+    private function normalisasiNilai(YudisiumEvent $event, array $fieldValues): array
+    {
+        $fieldNomorWa = $event->form->fields->first(fn (FormField $field) => $field->isNomorWa());
+
+        return array_map(function (array $fieldValue) use ($fieldNomorWa) {
+            if ($fieldNomorWa && (int) $fieldValue['form_field_id'] === $fieldNomorWa->id && filled($fieldValue['value'] ?? null)) {
+                $fieldValue['value'] = FormField::normalisasiNomorWa($fieldValue['value']);
+            }
+
+            return $fieldValue;
+        }, $fieldValues);
+    }
+
     private function validateFieldValues(YudisiumEvent $event, array $fieldValues, User $user): void
     {
         $submitted = collect($fieldValues)->keyBy('form_field_id');
@@ -262,6 +282,9 @@ class PengajuanYudisiumController extends Controller
 
             $error = match ($field->data_type) {
                 'number' => is_numeric($value) ? null : "{$field->field_name} harus berupa angka",
+                'freetext' => $field->isNomorWa() && FormField::normalisasiNomorWa($value) === null
+                    ? "{$field->field_name} harus diawali 8 tanpa 0 di depan, 9 sampai 13 digit"
+                    : null,
                 'single_option' => in_array($value, $field->options ?? [], true) ? null : "{$field->field_name} tidak sesuai pilihan yang tersedia",
                 'link' => filter_var($value, FILTER_VALIDATE_URL) ? null : "{$field->field_name} harus berupa URL yang valid",
                 'pdf', 'image' => DokumenPengajuan::milikUser($value, $user) ? null : "{$field->field_name} harus berupa file hasil upload Anda",
