@@ -56,11 +56,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Konfirmasi Data Penilaian (Mahasiswa)
     Route::middleware('role:mahasiswa')->prefix('pengajuan/me')->group(function () {
-        Route::get('/rekap', [PengajuanKonfirmasiController::class, 'rekap']);
         Route::get('/berita-acara', [PengajuanKonfirmasiController::class, 'beritaAcara']);
         Route::post('/berita-acara/konfirmasi', [PengajuanKonfirmasiController::class, 'konfirmasiBeritaAcara']);
         Route::post('/berita-acara/catatan-revisi', [PengajuanKonfirmasiController::class, 'catatanRevisiBeritaAcara']);
-        Route::patch('/konfirmasi', [PengajuanKonfirmasiController::class, 'konfirmasi']);
     });
 
     // Upload Dokumen
@@ -83,7 +81,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/pengajuan/{pengajuan}/kembalikan', [StafAkademikPengajuanController::class, 'kembalikan']);
         Route::patch('/pengajuan/{pengajuan}/field-values', [StafAkademikPengajuanController::class, 'ubahData']);
         Route::put('/pengajuan/{pengajuan}/penilaian', [StafAkademikPengajuanController::class, 'storePenilaian']);
-        Route::post('/pengajuan/{pengajuan}/kirim-konfirmasi', [StafAkademikPengajuanController::class, 'kirimKonfirmasi']);
         Route::post('/pengajuan/{pengajuan}/checklist', [StafAkademikPengajuanController::class, 'checklist']);
 
         Route::get('/notifikasi', [NotifikasiController::class, 'index']);

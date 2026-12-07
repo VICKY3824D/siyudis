@@ -87,16 +87,3 @@ test('BA terbit mengirim notifikasi ke tiap mahasiswa (GLB-08)', function () {
 
     expect(logEmail('ba_terbit')->user_id)->toBe($this->mahasiswa->id);
 });
-
-test('kirim konfirmasi langsung mengubah status dan mengantrekan email rekap', function () {
-    $this->pengajuan->update(['status' => 'checking_akademik']);
-    DataBeritaAcaraMahasiswa::factory()->create(['pengajuan_id' => $this->pengajuan->id]);
-
-    $this->actingAs($this->staf, 'sanctum')
-        ->postJson("/api/staf-akademik/pengajuan/{$this->pengajuan->id}/kirim-konfirmasi")
-        ->assertOk();
-
-    expect($this->pengajuan->fresh()->status)->toBe('waiting_student_confirmation')
-        ->and(logEmail('rekap_konfirmasi')->status)->toBe('antri');
-    Queue::assertPushed(KirimNotifikasiJob::class);
-});

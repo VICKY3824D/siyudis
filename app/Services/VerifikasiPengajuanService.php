@@ -23,7 +23,7 @@ class VerifikasiPengajuanService
      *
      * @var list<string>
      */
-    private const STATUS_BISA_DIKEMBALIKAN = ['submitted', 'checking_akademik', 'student_revision_requested'];
+    private const STATUS_BISA_DIKEMBALIKAN = ['submitted', 'checking_akademik'];
 
     public function __construct(
         private PencatatRiwayat $pencatat,

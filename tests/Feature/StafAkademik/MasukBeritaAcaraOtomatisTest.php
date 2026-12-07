@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\BeritaAcara;
+use App\Models\DataBeritaAcaraMahasiswa;
 use App\Models\PengajuanYudisium;
 use App\Models\ProgramStudi;
 use App\Models\Role;
@@ -19,8 +20,9 @@ beforeEach(function () {
     $this->pengajuan = PengajuanYudisium::factory()->create([
         'user_id' => $mahasiswa->id,
         'yudisium_event_id' => $this->event->id,
-        'status' => 'confirmed_by_student',
+        'status' => 'checking_akademik',
     ]);
+    DataBeritaAcaraMahasiswa::factory()->create(['pengajuan_id' => $this->pengajuan->id, 'status_bebas_pelanggaran' => true]);
 });
 
 function buatBa(string $status): BeritaAcara

@@ -27,8 +27,6 @@ class NotificationLog extends Model
 
     public const STATUS_DILEWATI = 'dilewati';
 
-    public const JENIS_REKAP_KONFIRMASI = 'rekap_konfirmasi';
-
     public const JENIS_PENGAJUAN_DIKEMBALIKAN = 'pengajuan_dikembalikan';
 
     public const JENIS_DRAFT_BA_DIKIRIM = 'draft_ba_dikirim';

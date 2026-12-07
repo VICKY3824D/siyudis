@@ -9,11 +9,9 @@ use App\Http\Requests\StoreDataPenilaianRequest;
 use App\Http\Resources\DataPenilaianResource;
 use App\Models\BeritaAcara;
 use App\Models\DataBeritaAcaraMahasiswa;
-use App\Models\NotificationLog;
 use App\Models\PengajuanYudisium;
 use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
-use App\Services\PengirimNotifikasi;
 use App\Services\VerifikasiPengajuanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +23,6 @@ class StafAkademikPengajuanController extends Controller
         private PencatatRiwayat $pencatat,
         private VerifikasiPengajuanService $verifikasi,
         private KonfirmasiBeritaAcaraService $konfirmasiBeritaAcara,
-        private PengirimNotifikasi $notifikasi,
     ) {}
 
     /**
@@ -122,20 +119,15 @@ class StafAkademikPengajuanController extends Controller
     }
 
     /**
-     * Input/update 9 data penilaian (upsert).
-     *
-     * Pengajuan yang sudah dikonfirmasi mahasiswa hanya bisa diubah jika tertahan
-     * karena belum bebas pelanggaran. Statusnya kembali ke checking_akademik agar
-     * mahasiswa mengonfirmasi ulang data yang baru.
+     * Input/update data penilaian (upsert). Mahasiswa mengecek datanya sekali di draft BA (T-13);
+     * alur rekap email lama sudah dihapus.
      */
     public function storePenilaian(
         StoreDataPenilaianRequest $request,
         PengajuanYudisium $pengajuan
     ): JsonResponse {
         // Validasi status
-        $allowedStatuses = ['submitted', 'checking_akademik', 'student_revision_requested'];
-        $tertahanPelanggaran = $pengajuan->status === 'confirmed_by_student'
-            && $pengajuan->dataBeritaAcara?->status_bebas_pelanggaran === false;
+        $allowedStatuses = ['submitted', 'checking_akademik'];
 
         // Data mahasiswa di BA dikunci selama approval dan setelah terbit (STF-12, K-37)
         $beritaAcara = $pengajuan->beritaAcaraTerakhir();
@@ -159,7 +151,7 @@ class StafAkademikPengajuanController extends Controller
         // Atribut lengkap (predikat, kegiatan, dll.) diisi saat mahasiswa sudah di draft BA (STF-12)
         $diDraftBeritaAcara = $beritaAcara !== null;
 
-        if (! in_array($pengajuan->status, $allowedStatuses) && ! $tertahanPelanggaran && ! $diDraftBeritaAcara) {
+        if (! in_array($pengajuan->status, $allowedStatuses) && ! $diDraftBeritaAcara) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pengajuan dengan status '.$pengajuan->status.' tidak dapat diubah datanya.',
@@ -170,9 +162,9 @@ class StafAkademikPengajuanController extends Controller
         $dataLama = $pengajuan->dataBeritaAcara;
         $nilaiLama = $dataLama ? $dataLama->only(array_keys($request->validated())) : [];
 
-        $dataBeritaAcara = DB::transaction(function () use ($request, $pengajuan, $tertahanPelanggaran) {
-            // Update status jika dari submitted / tertahan pelanggaran -> checking_akademik
-            if ($pengajuan->status === 'submitted' || $tertahanPelanggaran) {
+        $dataBeritaAcara = DB::transaction(function () use ($request, $pengajuan) {
+            // Penilaian pertama memindahkan pengajuan dari submitted ke checking_akademik
+            if ($pengajuan->status === 'submitted') {
                 $pengajuan->update(['status' => 'checking_akademik']);
             }
 
@@ -226,69 +218,15 @@ class StafAkademikPengajuanController extends Controller
     }
 
     /**
-     * Kirim email konfirmasi ke mahasiswa.
-     */
-    public function kirimKonfirmasi(Request $request, PengajuanYudisium $pengajuan): JsonResponse
-    {
-        // Validasi sudah ada data penilaian
-        if (! $pengajuan->dataBeritaAcara) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Data penilaian belum diinput, tidak dapat mengirim konfirmasi.',
-            ], 422);
-        }
-
-        // Validasi status
-        $allowedStatuses = ['checking_akademik', 'student_revision_requested', 'waiting_student_confirmation'];
-        if (! in_array($pengajuan->status, $allowedStatuses)) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Pengajuan dengan status '.$pengajuan->status.' tidak dapat dikirim konfirmasi.',
-            ], 409);
-        }
-
-        $pengajuan->load(['user.programStudi', 'yudisiumEvent', 'dataBeritaAcara']);
-
-        // Email dikirim lewat antrean; status langsung berubah dan kegagalan kirim terlihat di log notifikasi (GLB-08)
-        DB::transaction(function () use ($pengajuan) {
-            $pengajuan->update(['status' => 'waiting_student_confirmation']);
-
-            $this->notifikasi->kirim(
-                $pengajuan->user,
-                NotificationLog::JENIS_REKAP_KONFIRMASI,
-                'Konfirmasi Data Yudisium',
-                'Rekap data penilaian yudisium kamu siap dikonfirmasi.',
-                $pengajuan,
-            );
-        });
-
-        $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
-        $namaProdi = $pengajuan->user->programStudi->kode ?? 'Unknown';
-
-        $this->pencatat->catat(
-            pelaku: $request->user(),
-            modul: 'pengajuan_yudisium',
-            jenis: 'perubahan_data',
-            objek: $pengajuan,
-            ringkasan: "Mengirim konfirmasi data ke mahasiswa {$namaMahasiswa} ({$namaProdi})"
-        );
-
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Email konfirmasi dimasukkan ke antrean pengiriman ke '.$pengajuan->user->email,
-        ]);
-    }
-
-    /**
      * Checklist akhir & routing ke Kaprodi.
      */
     public function checklist(Request $request, PengajuanYudisium $pengajuan): JsonResponse
     {
-        // Validasi status
-        if ($pengajuan->status !== 'confirmed_by_student') {
+        // Tandai benar setelah data penilaian diisi (STF-07); mahasiswa mengecek datanya di draft BA
+        if ($pengajuan->status !== 'checking_akademik' || ! $pengajuan->dataBeritaAcara) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Hanya pengajuan dengan status confirmed_by_student yang dapat di-checklist.',
+                'message' => 'Hanya pengajuan yang data penilaiannya sudah diisi yang dapat ditandai benar.',
             ], 409);
         }
 

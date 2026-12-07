@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\BeritaAcara;
 use App\Models\DataBeritaAcaraMahasiswa;
 use App\Models\PengajuanYudisium;
 use App\Models\ProgramStudi;
@@ -9,9 +8,7 @@ use App\Models\RiwayatPerubahanDetail;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\YudisiumEvent;
-use App\Services\PencatatRiwayat;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Log;
 
 uses(RefreshDatabase::class);
 
@@ -113,41 +110,6 @@ test('storePenilaian hanya mencatat field yang berubah', function () {
     expect($detail->nilai_baru)->toBe('3.75');
 });
 
-test('kirimKonfirmasi mencatat riwayat', function () {
-    $role = Role::factory()->create(['name' => 'staf_akademik']);
-    $staf = User::factory()->create(['role_id' => $role->id]);
-
-    $mahasiswaRole = Role::factory()->create(['name' => 'mahasiswa']);
-    $prodi = ProgramStudi::factory()->create();
-    $mahasiswa = User::factory()->create([
-        'role_id' => $mahasiswaRole->id,
-        'program_studi_id' => $prodi->id,
-        'email' => 'test@example.com',
-    ]);
-
-    $event = YudisiumEvent::factory()->create();
-    $pengajuan = PengajuanYudisium::factory()->create([
-        'user_id' => $mahasiswa->id,
-        'yudisium_event_id' => $event->id,
-        'status' => 'checking_akademik',
-    ]);
-
-    DataBeritaAcaraMahasiswa::factory()->create([
-        'pengajuan_id' => $pengajuan->id,
-    ]);
-
-    $response = $this->actingAs($staf)
-        ->postJson("/api/staf-akademik/pengajuan/{$pengajuan->id}/kirim-konfirmasi");
-
-    $response->assertOk();
-    expect(RiwayatPerubahan::count())->toBe(1);
-
-    $riwayat = RiwayatPerubahan::first();
-    expect($riwayat->modul)->toBe('pengajuan_yudisium');
-    expect($riwayat->jenis)->toBe('perubahan_data');
-    expect($riwayat->pengajuan_id)->toBe($pengajuan->id);
-});
-
 test('checklist mencatat riwayat dengan jenis pengesahan', function () {
     $role = Role::factory()->create(['name' => 'staf_akademik']);
     $staf = User::factory()->create(['role_id' => $role->id]);
@@ -163,8 +125,9 @@ test('checklist mencatat riwayat dengan jenis pengesahan', function () {
     $pengajuan = PengajuanYudisium::factory()->create([
         'user_id' => $mahasiswa->id,
         'yudisium_event_id' => $event->id,
-        'status' => 'confirmed_by_student',
+        'status' => 'checking_akademik',
     ]);
+    DataBeritaAcaraMahasiswa::factory()->create(['pengajuan_id' => $pengajuan->id, 'status_bebas_pelanggaran' => true]);
 
     $response = $this->actingAs($staf)
         ->postJson("/api/staf-akademik/pengajuan/{$pengajuan->id}/checklist");
@@ -174,35 +137,6 @@ test('checklist mencatat riwayat dengan jenis pengesahan', function () {
 
     $riwayat = RiwayatPerubahan::first();
     expect($riwayat->jenis)->toBe('pengesahan');
-});
-
-test('konfirmasi mahasiswa salah mencatat riwayat pengajuan revisi', function () {
-    $mahasiswaRole = Role::factory()->create(['name' => 'mahasiswa']);
-    $prodi = ProgramStudi::factory()->create();
-    $mahasiswa = User::factory()->create([
-        'role_id' => $mahasiswaRole->id,
-        'program_studi_id' => $prodi->id,
-    ]);
-
-    $event = YudisiumEvent::factory()->create();
-    $pengajuan = PengajuanYudisium::factory()->create([
-        'user_id' => $mahasiswa->id,
-        'yudisium_event_id' => $event->id,
-        'status' => 'waiting_student_confirmation',
-    ]);
-
-    $response = $this->actingAs($mahasiswa)
-        ->patchJson('/api/pengajuan/me/konfirmasi', [
-            'konfirmasi' => 'salah',
-            'catatan' => 'IPK saya salah',
-        ]);
-
-    $response->assertOk();
-    expect(RiwayatPerubahan::count())->toBe(1);
-
-    $riwayat = RiwayatPerubahan::first();
-    expect($riwayat->jenis)->toBe('pengajuan_revisi');
-    expect($riwayat->catatan)->toBe('IPK saya salah');
 });
 
 test('admin dapat melihat daftar riwayat dengan filter', function () {

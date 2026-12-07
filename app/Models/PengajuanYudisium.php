@@ -37,7 +37,7 @@ class PengajuanYudisium extends Model
      *
      * @var list<string>
      */
-    public const STATUS_BISA_DIEDIT_STAF = ['submitted', 'dikembalikan', 'checking_akademik', 'student_revision_requested'];
+    public const STATUS_BISA_DIEDIT_STAF = ['submitted', 'dikembalikan', 'checking_akademik'];
 
     protected function casts(): array
     {
