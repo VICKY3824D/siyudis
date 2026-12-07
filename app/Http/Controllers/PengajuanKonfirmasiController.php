@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\KonfirmasiMahasiswaRequest;
 use App\Http\Resources\DataPenilaianResource;
+use App\Http\Resources\MahasiswaBeritaAcaraResource;
+use App\Models\BeritaAcara;
 use App\Models\PengajuanYudisium;
 use App\Services\PencatatRiwayat;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +24,7 @@ class PengajuanKonfirmasiController extends Controller
             ->where('user_id', $request->user()->id)
             ->first();
 
-        if (!$pengajuan || !$pengajuan->dataBeritaAcara) {
+        if (! $pengajuan || ! $pengajuan->dataBeritaAcara) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Data penilaian belum tersedia.',
@@ -36,13 +38,46 @@ class PengajuanKonfirmasiController extends Controller
     }
 
     /**
+     * Draft BA prodi mahasiswa (read-only) sebelum terbit, berisi semua mahasiswa di BA itu (MHS-07, K-46).
+     * Mengembalikan data null kalau mahasiswa belum masuk BA mana pun.
+     */
+    public function beritaAcara(Request $request): JsonResponse
+    {
+        $pengajuan = PengajuanYudisium::where('user_id', $request->user()->id)->latest('id')->first();
+        $beritaAcara = $pengajuan?->beritaAcaraTerakhir();
+
+        if (! $beritaAcara || $beritaAcara->status === BeritaAcara::STATUS_TERBIT) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Draft berita acara belum tersedia.',
+                'data' => null,
+            ]);
+        }
+
+        $beritaAcara->load(['programStudi', 'yudisiumEvent', 'pengajuan.user', 'pengajuan.dataBeritaAcara']);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'id' => $beritaAcara->id,
+                'status' => $beritaAcara->status,
+                'periode' => $beritaAcara->periode,
+                'program_studi' => $beritaAcara->programStudi?->only(['id', 'nama_prodi']),
+                'yudisium_event' => $beritaAcara->yudisiumEvent?->only(['id', 'nama_event', 'periode']),
+                'pengajuan_id' => $pengajuan->id,
+                'mahasiswa' => MahasiswaBeritaAcaraResource::collection($beritaAcara->pengajuan),
+            ],
+        ]);
+    }
+
+    /**
      * Konfirmasi data oleh mahasiswa (benar/salah).
      */
     public function konfirmasi(KonfirmasiMahasiswaRequest $request): JsonResponse
     {
         $pengajuan = PengajuanYudisium::where('user_id', $request->user()->id)->first();
 
-        if (!$pengajuan) {
+        if (! $pengajuan) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pengajuan tidak ditemukan.',

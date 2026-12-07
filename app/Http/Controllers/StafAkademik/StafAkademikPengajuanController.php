@@ -8,6 +8,7 @@ use App\Http\Requests\StafAkademik\UbahDataPengajuanRequest;
 use App\Http\Requests\StoreDataPenilaianRequest;
 use App\Http\Resources\DataPenilaianResource;
 use App\Mail\RekapDataMahasiswaMail;
+use App\Models\BeritaAcara;
 use App\Models\DataBeritaAcaraMahasiswa;
 use App\Models\PengajuanYudisium;
 use App\Services\PencatatRiwayat;
@@ -132,7 +133,20 @@ class StafAkademikPengajuanController extends Controller
         $tertahanPelanggaran = $pengajuan->status === 'confirmed_by_student'
             && $pengajuan->dataBeritaAcara?->status_bebas_pelanggaran === false;
 
-        if (! in_array($pengajuan->status, $allowedStatuses) && ! $tertahanPelanggaran) {
+        // Data mahasiswa di BA dikunci selama approval dan setelah terbit (STF-12, K-37)
+        $beritaAcara = $pengajuan->beritaAcaraTerakhir();
+
+        if ($beritaAcara && ! in_array($beritaAcara->status, BeritaAcara::STATUS_BISA_DIUBAH, true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Berita acara mahasiswa ini sedang diproses atau sudah terbit, data penilaian tidak dapat diubah.',
+            ], 409);
+        }
+
+        // Atribut lengkap (predikat, kegiatan, dll.) diisi saat mahasiswa sudah di draft BA (STF-12)
+        $diDraftBeritaAcara = $beritaAcara !== null;
+
+        if (! in_array($pengajuan->status, $allowedStatuses) && ! $tertahanPelanggaran && ! $diDraftBeritaAcara) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pengajuan dengan status '.$pengajuan->status.' tidak dapat diubah datanya.',
@@ -141,11 +155,7 @@ class StafAkademikPengajuanController extends Controller
 
         $pengajuan->load(['user.programStudi']);
         $dataLama = $pengajuan->dataBeritaAcara;
-        $nilaiLama = $dataLama ? $dataLama->only([
-            'ipk', 'persen_nilai_d', 'sks_ditempuh', 'similarity_index',
-            'skor_bahasa_inggris', 'sertifikat_level', 'status_judul_pa',
-            'sertifikat_kompetensi', 'status_bebas_pelanggaran',
-        ]) : [];
+        $nilaiLama = $dataLama ? $dataLama->only(array_keys($request->validated())) : [];
 
         $dataBeritaAcara = DB::transaction(function () use ($request, $pengajuan, $tertahanPelanggaran) {
             // Update status jika dari submitted / tertahan pelanggaran -> checking_akademik
@@ -167,7 +177,10 @@ class StafAkademikPengajuanController extends Controller
         foreach ($nilaiBaru as $field => $baru) {
             $lama = $nilaiLama[$field] ?? null;
             if ($lama != $baru) {
-                $perubahanField[$field] = ['lama' => $lama, 'baru' => $baru];
+                $perubahanField[$field] = [
+                    'lama' => is_array($lama) ? json_encode($lama) : $lama,
+                    'baru' => is_array($baru) ? json_encode($baru) : $baru,
+                ];
                 $jumlahPerubahan++;
             }
         }

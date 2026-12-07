@@ -56,6 +56,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Konfirmasi Data Penilaian (Mahasiswa)
     Route::middleware('role:mahasiswa')->prefix('pengajuan/me')->group(function () {
         Route::get('/rekap', [PengajuanKonfirmasiController::class, 'rekap']);
+        Route::get('/berita-acara', [PengajuanKonfirmasiController::class, 'beritaAcara']);
         Route::patch('/konfirmasi', [PengajuanKonfirmasiController::class, 'konfirmasi']);
     });
 
@@ -85,6 +86,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/yudisium-events', [YudisiumEventController::class, 'store']);
         Route::patch('/yudisium-events/{event}', [YudisiumEventController::class, 'update']);
 
+        Route::get('/berita-acara', [StafAkademikBeritaAcaraController::class, 'index']);
+        Route::get('/berita-acara/{beritaAcara}', [StafAkademikBeritaAcaraController::class, 'show']);
+        Route::get('/berita-acara/{beritaAcara}/catatan', [StafAkademikBeritaAcaraController::class, 'catatan']);
         Route::post('/berita-acara', [StafAkademikBeritaAcaraController::class, 'store']);
         Route::patch('/berita-acara/{beritaAcara}', [StafAkademikBeritaAcaraController::class, 'update']);
     });

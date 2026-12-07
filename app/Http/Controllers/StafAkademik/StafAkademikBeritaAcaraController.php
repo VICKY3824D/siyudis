@@ -5,16 +5,68 @@ namespace App\Http\Controllers\StafAkademik;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreBeritaAcaraRequest;
 use App\Http\Requests\UpdateBeritaAcaraRequest;
+use App\Http\Resources\BeritaAcaraStafResource;
 use App\Models\BeritaAcara;
+use App\Models\BeritaAcaraApproval;
 use App\Models\PengajuanYudisium;
 use App\Models\YudisiumEvent;
 use App\Services\PencatatRiwayat;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class StafAkademikBeritaAcaraController extends Controller
 {
     public function __construct(private PencatatRiwayat $pencatat) {}
+
+    /**
+     * Daftar BA untuk staf: card per prodi dengan jumlah atribut lengkap dibanding total (N-05, STF-10).
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $beritaAcara = BeritaAcara::query()
+            ->with(['programStudi', 'yudisiumEvent', 'pengajuan.dataBeritaAcara'])
+            ->when($request->filled('yudisium_event_id'), fn ($query) => $query->where('yudisium_event_id', $request->integer('yudisium_event_id')))
+            ->when($request->filled('program_studi_id'), fn ($query) => $query->where('program_studi_id', $request->integer('program_studi_id')))
+            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
+            ->latest('id')
+            ->paginate($request->integer('limit', 15));
+
+        return BeritaAcaraStafResource::collection($beritaAcara)
+            ->additional(['status' => 'success'])
+            ->response();
+    }
+
+    /**
+     * Detail BA beserta tabel mahasiswanya (N-05, STF-11).
+     */
+    public function show(BeritaAcara $beritaAcara): JsonResponse
+    {
+        $beritaAcara->load(['programStudi', 'yudisiumEvent', 'pengajuan.user', 'pengajuan.dataBeritaAcara']);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => new BeritaAcaraStafResource($beritaAcara),
+        ]);
+    }
+
+    /**
+     * Catatan pengembalian dari pejabat per dokumen BA (STF-13).
+     */
+    public function catatan(BeritaAcara $beritaAcara): JsonResponse
+    {
+        $catatanPejabat = $beritaAcara->approvals()
+            ->where('status', BeritaAcaraApproval::STATUS_REJECTED)
+            ->orderBy('acted_at')
+            ->get(['cycle', 'role', 'approver_nama', 'catatan', 'acted_at']);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'catatan_pejabat' => $catatanPejabat,
+            ],
+        ]);
+    }
 
     public function store(StoreBeritaAcaraRequest $request): JsonResponse
     {

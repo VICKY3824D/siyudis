@@ -14,6 +14,20 @@ class BeritaAcara extends Model
 
     protected $table = 'berita_acara';
 
+    public const STATUS_DRAFT = 'draft';
+
+    public const STATUS_DITOLAK = 'ditolak';
+
+    public const STATUS_TERBIT = 'completed';
+
+    /**
+     * Status BA yang datanya masih boleh diubah staf. Selama approval atau setelah
+     * terbit, data penilaian mahasiswa di dalamnya dikunci (STF-12, K-37).
+     *
+     * @var list<string>
+     */
+    public const STATUS_BISA_DIUBAH = [self::STATUS_DRAFT, self::STATUS_DITOLAK];
+
     protected $fillable = [
         'yudisium_event_id',
         'program_studi_id',

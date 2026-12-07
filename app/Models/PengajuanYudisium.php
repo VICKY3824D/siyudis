@@ -78,6 +78,14 @@ class PengajuanYudisium extends Model
             ->withTimestamps();
     }
 
+    /**
+     * BA terbaru yang memuat pengajuan ini, kalau ada.
+     */
+    public function beritaAcaraTerakhir(): ?BeritaAcara
+    {
+        return $this->beritaAcara()->latest('berita_acara.id')->first();
+    }
+
     public function riwayatPerubahan(): HasMany
     {
         return $this->hasMany(RiwayatPerubahan::class, 'pengajuan_id');

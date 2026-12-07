@@ -23,6 +23,15 @@ class StoreDataPenilaianRequest extends FormRequest
             'status_judul_pa' => ['required', 'string', 'in:disetujui,tidak_disetujui'],
             'sertifikat_kompetensi' => ['nullable', 'string', 'max:255'],
             'status_bebas_pelanggaran' => ['required', 'boolean'],
+            'predikat' => ['nullable', 'string', 'max:100'],
+            'jenis_tes_bahasa_inggris' => ['nullable', 'string', 'max:100'],
+            'judul_pa' => ['nullable', 'string', 'max:500'],
+            'penerbit_sertifikat_kompetensi' => ['nullable', 'string', 'max:255'],
+            'sertifikat_kegiatan' => ['nullable', 'array'],
+            'sertifikat_kegiatan.*.nama' => ['required', 'string', 'max:255'],
+            'sertifikat_kegiatan.*.tingkat' => ['required', 'string', 'max:100'],
+            'status_kode_etik' => ['nullable', 'string', 'max:100'],
+            'is_skorsing' => ['sometimes', 'boolean'],
         ];
     }
 
