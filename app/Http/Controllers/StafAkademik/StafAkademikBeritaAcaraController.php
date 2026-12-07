@@ -197,6 +197,14 @@ class StafAkademikBeritaAcaraController extends Controller
 
     public function update(UpdateBeritaAcaraRequest $request, BeritaAcara $beritaAcara): JsonResponse
     {
+        // BA terbit dikunci total (STF-09, K-37)
+        if ($beritaAcara->isTerbit()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Berita acara sudah terbit dan tidak dapat diubah.',
+            ], 409);
+        }
+
         $beritaAcara->load(['programStudi']);
         $nilaiLama = $beritaAcara->only(['nomor_surat', 'tanggal_surat', 'periode']);
         $nilaiBaru = $request->validated();

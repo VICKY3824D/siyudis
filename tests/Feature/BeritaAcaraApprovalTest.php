@@ -58,6 +58,7 @@ beforeEach(function () {
 
     // Semua approver sudah upload e-signature dan filenya ada di storage (prasyarat approve)
     Storage::fake('public');
+    Storage::fake('local');
     foreach ([$this->kaprodiA, $this->kaprodiB, $this->manit, $this->kadep] as $approver) {
         TandaTangan::create(['user_id' => $approver->id, 'file_path' => "tanda-tangan/{$approver->id}.png"]);
         Storage::disk('public')->put("tanda-tangan/{$approver->id}.png", 'ttd');

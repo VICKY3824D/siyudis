@@ -6,7 +6,6 @@ use App\Http\Requests\CatatanRevisiBeritaAcaraRequest;
 use App\Http\Requests\KonfirmasiMahasiswaRequest;
 use App\Http\Resources\DataPenilaianResource;
 use App\Http\Resources\MahasiswaBeritaAcaraResource;
-use App\Models\BeritaAcara;
 use App\Models\PengajuanYudisium;
 use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
@@ -43,7 +42,8 @@ class PengajuanKonfirmasiController extends Controller
     }
 
     /**
-     * Draft BA prodi mahasiswa (read-only) sebelum terbit, berisi semua mahasiswa di BA itu (MHS-07, K-46).
+     * Draft BA prodi mahasiswa (read-only), berisi semua mahasiswa di BA itu (MHS-07, K-46).
+     * Setelah terbit, terbit_at terisi dan BA resmi bisa diunduh lewat export (MHS-10).
      * Mengembalikan data null kalau mahasiswa belum masuk BA mana pun.
      */
     public function beritaAcara(Request $request): JsonResponse
@@ -51,7 +51,7 @@ class PengajuanKonfirmasiController extends Controller
         $pengajuan = PengajuanYudisium::where('user_id', $request->user()->id)->latest('id')->first();
         $beritaAcara = $pengajuan?->beritaAcaraTerakhir();
 
-        if (! $beritaAcara || $beritaAcara->status === BeritaAcara::STATUS_TERBIT) {
+        if (! $beritaAcara) {
             return response()->json([
                 'status' => 'success',
                 'message' => 'Draft berita acara belum tersedia.',
@@ -71,6 +71,8 @@ class PengajuanKonfirmasiController extends Controller
                 'yudisium_event' => $beritaAcara->yudisiumEvent?->only(['id', 'nama_event', 'periode']),
                 'pengajuan_id' => $pengajuan->id,
                 'draft_dikirim_at' => $beritaAcara->draft_dikirim_at,
+                'terbit_at' => $beritaAcara->terbit_at,
+                'bisa_diunduh' => $beritaAcara->isTerbit(),
                 'status_konfirmasi' => $beritaAcara->pengajuan->firstWhere('id', $pengajuan->id)?->pivot->status_konfirmasi,
                 'mahasiswa' => MahasiswaBeritaAcaraResource::collection($beritaAcara->pengajuan),
             ],

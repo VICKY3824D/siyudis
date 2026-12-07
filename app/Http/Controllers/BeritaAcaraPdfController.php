@@ -3,15 +3,22 @@
 namespace App\Http\Controllers;
 
 use App\Models\BeritaAcara;
+use App\Models\User;
+use App\Services\BeritaAcaraApprovalService;
 use App\Services\BeritaAcaraBuilder;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\PenerbitanBeritaAcaraService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BeritaAcaraPdfController extends Controller
 {
-    public function __construct(private BeritaAcaraBuilder $builder) {}
+    public function __construct(
+        private BeritaAcaraBuilder $builder,
+        private PenerbitanBeritaAcaraService $penerbitan,
+    ) {}
 
     public function preview(Request $request, BeritaAcara $beritaAcara): JsonResponse
     {
@@ -34,57 +41,85 @@ class BeritaAcaraPdfController extends Controller
         ]);
     }
 
-    public function export(Request $request, BeritaAcara $beritaAcara): Response|JsonResponse
+    /**
+     * BA terbit diunduh dari file PDF final yang tersimpan (MHS-10, APR-06, N-03).
+     * Sebelum terbit, staf dan pejabat bisa mengunduh PDF draft (APR-03); mahasiswa tidak.
+     */
+    public function export(Request $request, BeritaAcara $beritaAcara): Response|StreamedResponse|JsonResponse
     {
-        if (! $this->canAccess($request->user(), $beritaAcara)) {
+        $user = $request->user();
+
+        if (! $this->canAccess($user, $beritaAcara)) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Anda tidak memiliki akses untuk mengexport berita acara ini',
             ], 403);
         }
 
-        $jumlahMahasiswa = $beritaAcara->pengajuan()->count();
-
-        if ($jumlahMahasiswa === 0) {
+        if ($beritaAcara->pengajuan()->doesntExist()) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Tidak ada mahasiswa dalam berita acara ini',
             ], 409);
         }
 
-        if (! $beritaAcara->hasApproved('manit') || ! $beritaAcara->hasApproved('kadep')) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Belum semua mahasiswa disetujui oleh Manager IT dan Kepala Departemen',
-            ], 409);
-        }
+        $namaFile = $this->penerbitan->namaFile($beritaAcara);
 
-        $html = $this->builder->build($beritaAcara);
+        if ($beritaAcara->isTerbit()) {
+            // BA terbit sebelum fitur ini belum punya file final: dibuat sekali di sini
+            $this->penerbitan->terbitkan($beritaAcara);
 
-        $pdf = Pdf::loadHTML($html);
-        $pdf->setPaper('A4', 'landscape');
-
-        $filename = 'berita-acara-'.str_replace(['/', '\\'], '-', $beritaAcara->programStudi->nama_prodi.'-'.$beritaAcara->periode).'.pdf';
-
-        return $pdf->stream($filename);
-    }
-
-    private function canAccess($user, BeritaAcara $beritaAcara): bool
-    {
-        if (in_array($user->role?->name, ['super_admin', 'staf_akademik', 'manit', 'kadep'])) {
-            return true;
-        }
-
-        if ($user->role?->name === 'kaprodi' && $user->program_studi_id === $beritaAcara->program_studi_id) {
-            return true;
+            return Storage::disk(PenerbitanBeritaAcaraService::DISK)->download($beritaAcara->pdf_path, $namaFile, [
+                'Content-Type' => 'application/pdf',
+            ]);
         }
 
         if ($user->role?->name === 'mahasiswa') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Berita acara belum terbit.',
+            ], 409);
+        }
+
+        return response($this->penerbitan->renderPdf($beritaAcara), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="draft-'.$namaFile.'"',
+        ]);
+    }
+
+    private function canAccess(User $user, BeritaAcara $beritaAcara): bool
+    {
+        $role = $user->role?->name;
+
+        if (in_array($role, ['super_admin', 'staf_akademik'], true)) {
+            return true;
+        }
+
+        // Manit dan Kadep hanya melihat BA yang sudah sampai tahapnya (K-10)
+        if (in_array($role, ['manit', 'kadep'], true)) {
+            return in_array($beritaAcara->status, $this->statusSampaiTahap($role), true);
+        }
+
+        if ($role === 'kaprodi') {
+            return $user->program_studi_id === $beritaAcara->program_studi_id;
+        }
+
+        if ($role === 'mahasiswa') {
             return $beritaAcara->pengajuan()
                 ->where('user_id', $user->id)
                 ->exists();
         }
 
         return false;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function statusSampaiTahap(string $role): array
+    {
+        return $role === 'manit'
+            ? [BeritaAcaraApprovalService::APPROVED_KAPRODI, BeritaAcaraApprovalService::APPROVED_MANIT, BeritaAcaraApprovalService::COMPLETED]
+            : [BeritaAcaraApprovalService::APPROVED_MANIT, BeritaAcaraApprovalService::COMPLETED];
     }
 }

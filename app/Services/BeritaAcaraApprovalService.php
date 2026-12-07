@@ -36,7 +36,10 @@ class BeritaAcaraApprovalService
         'kadep' => ['menunggu' => self::APPROVED_MANIT, 'berikutnya' => self::COMPLETED],
     ];
 
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(
+        private PencatatRiwayat $pencatat,
+        private PenerbitanBeritaAcaraService $penerbitan,
+    ) {}
 
     /**
      * @param  'kaprodi'|'manit'|'kadep'  $role
@@ -50,8 +53,10 @@ class BeritaAcaraApprovalService
             $ba->status = self::TAHAP[$role]['berikutnya'];
             $ba->save();
 
+            // BA terbit otomatis setelah approval Kadep, tanpa tombol manual (K-13)
             if ($ba->status === self::COMPLETED) {
                 $this->setStatusPengajuan($ba, 'completed');
+                $this->penerbitan->terbitkan($ba);
             }
 
             $this->catatPengesahan($ba, $user, $role);

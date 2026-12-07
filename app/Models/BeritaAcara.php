@@ -26,6 +26,11 @@ class BeritaAcara extends Model
 
     public const KONFIRMASI_PERLU_REVISI = 'perlu_revisi';
 
+    public function isTerbit(): bool
+    {
+        return $this->status === self::STATUS_TERBIT;
+    }
+
     /**
      * Status BA yang datanya masih boleh diubah staf. Selama approval atau setelah
      * terbit, data penilaian mahasiswa di dalamnya dikunci (STF-12, K-37).
@@ -33,6 +38,13 @@ class BeritaAcara extends Model
      * @var list<string>
      */
     public const STATUS_BISA_DIUBAH = [self::STATUS_DRAFT, self::STATUS_DITOLAK];
+
+    /**
+     * Path file PDF final internal; unduh lewat GET /api/berita-acara/{id}/export.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['pdf_path'];
 
     protected $fillable = [
         'yudisium_event_id',
@@ -55,6 +67,7 @@ class BeritaAcara extends Model
             'current_cycle' => 'integer',
             'diajukan_at' => 'datetime',
             'draft_dikirim_at' => 'datetime',
+            'terbit_at' => 'datetime',
         ];
     }
 
