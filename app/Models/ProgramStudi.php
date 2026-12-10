@@ -18,6 +18,7 @@ class ProgramStudi extends Model
         'nama_prodi',
         'kaprodi_id',
         'berita_acara_template',
+        'berita_acara_template_versi',
     ];
 
     public function kaprodi(): BelongsTo

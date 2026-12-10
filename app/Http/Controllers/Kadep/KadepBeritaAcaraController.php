@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Kadep;
 
-use App\Http\Controllers\ParalelBeritaAcaraController;
+use App\Http\Controllers\PejabatBeritaAcaraController;
 
-class KadepBeritaAcaraController extends ParalelBeritaAcaraController
+class KadepBeritaAcaraController extends PejabatBeritaAcaraController
 {
     protected string $role = 'kadep';
 }

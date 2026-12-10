@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\YudisiumEvent;
 use App\Services\DokumenPengajuan;
 use App\Services\PencatatRiwayat;
+use App\Services\TrackerPengajuanService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,10 @@ use Illuminate\Validation\ValidationException;
 
 class PengajuanYudisiumController extends Controller
 {
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(
+        private PencatatRiwayat $pencatat,
+        private TrackerPengajuanService $tracker,
+    ) {}
 
     /**
      * Ambil struktur form dinamis (field pengajuan) sesuai event yudisium
@@ -150,10 +154,20 @@ class PengajuanYudisiumController extends Controller
             ], 404);
         }
 
-        if ($pengajuan->status !== 'submitted') {
+        $sedangDiperbaiki = $pengajuan->status === PengajuanYudisium::STATUS_DIKEMBALIKAN;
+
+        if ($pengajuan->status !== PengajuanYudisium::STATUS_SUBMITTED && ! $sedangDiperbaiki) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pengajuan sudah mulai diproses staf akademik, tidak bisa diubah langsung. Gunakan alur konfirmasi data.',
+            ], 409);
+        }
+
+        // Perbaikan pengajuan yang dikembalikan memakai form lama dan ditolak kalau periode sudah tutup (MHS-06, K-42)
+        if ($sedangDiperbaiki && ! $pengajuan->yudisiumEvent->isSedangBerlangsung()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Periode yudisium sudah ditutup, pengajuan tidak dapat diperbaiki.',
             ], 409);
         }
 
@@ -165,7 +179,12 @@ class PengajuanYudisiumController extends Controller
         $perubahanField = [];
         $jumlahPerubahan = 0;
 
-        DB::transaction(function () use ($pengajuan, $request, $nilaiLamaMap, &$perubahanField, &$jumlahPerubahan) {
+        DB::transaction(function () use ($pengajuan, $request, $nilaiLamaMap, $sedangDiperbaiki, &$perubahanField, &$jumlahPerubahan) {
+            // Setelah diperbaiki, pengajuan kembali ke antrean staf
+            if ($sedangDiperbaiki) {
+                $pengajuan->update(['status' => PengajuanYudisium::STATUS_SUBMITTED]);
+            }
+
             foreach ($this->normalisasiNilai($pengajuan->yudisiumEvent, $request->array('field_values')) as $fieldValue) {
                 $formFieldId = $fieldValue['form_field_id'];
                 $nilaiBaru = $fieldValue['value'] ?? null;
@@ -212,8 +231,9 @@ class PengajuanYudisiumController extends Controller
      */
     public function me(Request $request): JsonResponse
     {
-        $pengajuan = PengajuanYudisium::with(['yudisiumEvent', 'fieldValues.formField'])
+        $pengajuan = PengajuanYudisium::with(['yudisiumEvent', 'fieldValues.formField', 'dataBeritaAcara'])
             ->where('user_id', $request->user()->id)
+            ->latest('id')
             ->first();
 
         if (! $pengajuan) {
@@ -223,9 +243,13 @@ class PengajuanYudisiumController extends Controller
             ], 404);
         }
 
+        // Detail pengajuan sendiri: data, dokumen (dokumen_url per isian), dan tracker (MHS-05)
         return response()->json([
             'status' => 'success',
-            'data' => $pengajuan,
+            'data' => [
+                ...$pengajuan->toArray(),
+                'tracker' => $this->tracker->untuk($pengajuan),
+            ],
         ]);
     }
 

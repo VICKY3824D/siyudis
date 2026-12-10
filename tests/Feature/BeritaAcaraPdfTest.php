@@ -17,6 +17,7 @@ use function Pest\Laravel\actingAs;
 
 beforeEach(function () {
     Storage::fake('public');
+    Storage::fake('local');
 });
 
 test('preview mengganti semua placeholder dengan benar', function () {
@@ -168,6 +169,7 @@ test('export returns PDF with correct content type', function () {
         'yudisium_event_id' => $event->id,
         'program_studi_id' => $prodi->id,
         'diajukan_by' => $kaprodi->id,
+        'status' => 'completed',
     ]);
     foreach (['kaprodi' => $kaprodi, 'manit' => $manit, 'kadep' => $kadep] as $role => $approver) {
         BeritaAcaraApproval::factory()->create([
@@ -188,7 +190,7 @@ test('export returns PDF with correct content type', function () {
         ->assertHeader('Content-Type', 'application/pdf');
 });
 
-test('export returns 409 jika belum semua approved', function () {
+test('mahasiswa tidak dapat mengunduh berita acara yang belum terbit (MHS-10)', function () {
     $stafAkademikRole = Role::factory()->create(['name' => 'staf_akademik']);
     $mahasiswaRole = Role::factory()->create(['name' => 'mahasiswa']);
 
@@ -214,13 +216,19 @@ test('export returns 409 jika belum semua approved', function () {
     ]);
     $beritaAcara->pengajuan()->attach($pengajuan->id);
 
-    actingAs($stafAkademik, 'sanctum')
+    actingAs($mahasiswa, 'sanctum')
         ->getJson("/api/berita-acara/{$beritaAcara->id}/export")
         ->assertStatus(409)
         ->assertJson([
             'status' => 'error',
-            'message' => 'Belum semua mahasiswa disetujui oleh Manager IT dan Kepala Departemen',
+            'message' => 'Berita acara belum terbit.',
         ]);
+
+    // Staf tetap bisa mengunduh PDF draft (APR-03)
+    actingAs($stafAkademik, 'sanctum')
+        ->get("/api/berita-acara/{$beritaAcara->id}/export")
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
 });
 
 test('kaprodi prodi lain tidak dapat mengakses berita acara', function () {

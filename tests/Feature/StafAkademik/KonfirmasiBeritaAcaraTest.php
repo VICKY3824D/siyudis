@@ -1,0 +1,169 @@
+<?php
+
+use App\Models\BeritaAcara;
+use App\Models\DataBeritaAcaraMahasiswa;
+use App\Models\PengajuanYudisium;
+use App\Models\ProgramStudi;
+use App\Models\Role;
+use App\Models\User;
+use App\Models\YudisiumEvent;
+
+beforeEach(function () {
+    $this->roleMahasiswa = Role::factory()->create(['name' => 'mahasiswa']);
+    $this->staf = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'staf_akademik'])->id]);
+    $this->prodi = ProgramStudi::factory()->create();
+    $this->event = YudisiumEvent::factory()->create();
+
+    $this->beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'diajukan_by' => $this->staf->id,
+        'diajukan_at' => null,
+        'status' => 'draft',
+    ]);
+
+    $this->mahasiswa = User::factory()->create(['role_id' => $this->roleMahasiswa->id, 'program_studi_id' => $this->prodi->id]);
+    $this->pengajuan = PengajuanYudisium::factory()->create([
+        'user_id' => $this->mahasiswa->id,
+        'yudisium_event_id' => $this->event->id,
+        'status' => 'final_checked_akademik',
+    ]);
+    DataBeritaAcaraMahasiswa::factory()->create([
+        'pengajuan_id' => $this->pengajuan->id,
+        'predikat' => 'Sangat Memuaskan',
+        'jenis_tes_bahasa_inggris' => 'TOEFL',
+        'status_kode_etik' => 'Bersih',
+    ]);
+    $this->beritaAcara->pengajuan()->attach($this->pengajuan->id);
+});
+
+function statusKonfirmasi(): ?string
+{
+    return test()->beritaAcara->pengajuan()->first()->pivot->status_konfirmasi;
+}
+
+function kirimDraft(): void
+{
+    test()->actingAs(test()->staf, 'sanctum')
+        ->postJson('/api/staf-akademik/berita-acara/'.test()->beritaAcara->id.'/kirim-draft')
+        ->assertOk();
+}
+
+test('kirim draft membuat semua mahasiswa berstatus menunggu dan menyimpan waktu kirim (STF-15)', function () {
+    kirimDraft();
+
+    expect(statusKonfirmasi())->toBe('menunggu')
+        ->and($this->beritaAcara->fresh()->draft_dikirim_at)->not->toBeNull();
+});
+
+test('mahasiswa belum bisa konfirmasi sebelum draft dikirim (MHS-09)', function () {
+    $this->actingAs($this->mahasiswa, 'sanctum')
+        ->postJson('/api/pengajuan/me/berita-acara/konfirmasi')
+        ->assertStatus(409);
+});
+
+test('mahasiswa mengonfirmasi datanya di draft BA (MHS-09)', function () {
+    kirimDraft();
+
+    $this->actingAs($this->mahasiswa, 'sanctum')
+        ->postJson('/api/pengajuan/me/berita-acara/konfirmasi')
+        ->assertOk();
+
+    expect(statusKonfirmasi())->toBe('dikonfirmasi');
+
+    $this->actingAs($this->mahasiswa, 'sanctum')
+        ->getJson('/api/pengajuan/me/berita-acara')
+        ->assertJsonPath('data.status_konfirmasi', 'dikonfirmasi')
+        ->assertJsonMissingPath('data.mahasiswa.0.catatan_revisi');
+});
+
+test('catatan revisi mahasiswa diteruskan ke staf (MHS-08, STF-13)', function () {
+    kirimDraft();
+
+    $this->actingAs($this->mahasiswa, 'sanctum')
+        ->postJson('/api/pengajuan/me/berita-acara/catatan-revisi', ['catatan' => 'IPK saya 3.75', 'pernyataan' => true])
+        ->assertOk();
+
+    expect(statusKonfirmasi())->toBe('perlu_revisi');
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->getJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/catatan")
+        ->assertJsonPath('data.catatan_mahasiswa.0.catatan', 'IPK saya 3.75');
+});
+
+test('catatan revisi ditolak setelah mahasiswa konfirmasi (K-07)', function () {
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    $this->actingAs($this->mahasiswa, 'sanctum')
+        ->postJson('/api/pengajuan/me/berita-acara/catatan-revisi', ['catatan' => 'telat', 'pernyataan' => true])
+        ->assertStatus(409);
+});
+
+test('perubahan data penilaian oleh staf mereset konfirmasi mahasiswa (K-36)', function () {
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')
+        ->postJson('/api/pengajuan/me/berita-acara/catatan-revisi', ['catatan' => 'IPK salah', 'pernyataan' => true]);
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->putJson("/api/staf-akademik/pengajuan/{$this->pengajuan->id}/penilaian", [
+            ...DataBeritaAcaraMahasiswa::first()->only(['persen_nilai_d', 'sks_ditempuh', 'similarity_index', 'skor_bahasa_inggris', 'status_bebas_pelanggaran']),
+            'ipk' => 3.75,
+            'status_judul_pa' => 'disetujui',
+        ])
+        ->assertOk();
+
+    expect(statusKonfirmasi())->toBe('menunggu');
+});
+
+test('BA tidak bisa dikirim ke Kaprodi sebelum semua mahasiswa konfirmasi (STF-16)', function () {
+    kirimDraft();
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan")
+        ->assertUnprocessable()
+        ->assertJsonCount(1, 'masalah');
+
+    expect($this->beritaAcara->fresh()->status)->toBe('draft');
+});
+
+test('BA dikirim ke Kaprodi setelah atribut lengkap dan semua konfirmasi (STF-16)', function () {
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan")
+        ->assertOk()
+        ->assertJsonPath('data.status', 'diajukan');
+
+    expect($this->beritaAcara->fresh()->diajukan_at)->not->toBeNull();
+});
+
+function ubahIpk(float $ipk)
+{
+    return test()->actingAs(test()->staf, 'sanctum')
+        ->putJson('/api/staf-akademik/pengajuan/'.test()->pengajuan->id.'/penilaian', [
+            ...DataBeritaAcaraMahasiswa::first()->only(['persen_nilai_d', 'sks_ditempuh', 'similarity_index', 'skor_bahasa_inggris', 'status_bebas_pelanggaran']),
+            'ipk' => $ipk,
+            'status_judul_pa' => 'disetujui',
+        ]);
+}
+
+test('data yang sudah dikonfirmasi mahasiswa terkunci (usulan T-30)', function () {
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    ubahIpk(3.5)->assertStatus(409);
+
+    expect(statusKonfirmasi())->toBe('dikonfirmasi');
+});
+
+test('saat BA ditolak pejabat, staf boleh mengubah data dan konfirmasinya direset (usulan T-30)', function () {
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+    $this->beritaAcara->update(['status' => 'ditolak']);
+
+    ubahIpk(3.5)->assertOk();
+
+    expect(statusKonfirmasi())->toBe('menunggu');
+});

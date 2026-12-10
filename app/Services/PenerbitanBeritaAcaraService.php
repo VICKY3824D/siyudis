@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\BeritaAcara;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Penerbitan BA (STF-17, K-13): PDF final dirender sekali dari generator HTML + DomPDF
+ * (usulan K-19) dan disimpan di disk private. Unduhan berikutnya memakai file ini,
+ * sehingga BA terbit tidak berubah walau template, nama, atau tanda tangan berganti.
+ */
+class PenerbitanBeritaAcaraService
+{
+    public const DISK = 'local';
+
+    public function __construct(private BeritaAcaraBuilder $builder) {}
+
+    public function terbitkan(BeritaAcara $beritaAcara): BeritaAcara
+    {
+        if ($beritaAcara->pdf_path && Storage::disk(self::DISK)->exists($beritaAcara->pdf_path)) {
+            return $beritaAcara;
+        }
+
+        $path = "berita-acara/ba-{$beritaAcara->id}-c{$beritaAcara->current_cycle}.pdf";
+
+        Storage::disk(self::DISK)->put($path, $this->renderPdf($beritaAcara));
+
+        $beritaAcara->loadMissing('programStudi');
+
+        // Versi template yang dipakai disimpan; ganti template tidak mengubah BA ini (K-23, usulan K-19)
+        $beritaAcara->forceFill([
+            'pdf_path' => $path,
+            'terbit_at' => $beritaAcara->terbit_at ?? now(),
+            'template_versi' => $beritaAcara->programStudi->berita_acara_template_versi,
+        ])->save();
+
+        return $beritaAcara;
+    }
+
+    /**
+     * Render PDF dari kondisi BA saat ini; dipakai untuk draft dan untuk file final.
+     */
+    public function renderPdf(BeritaAcara $beritaAcara): string
+    {
+        return Pdf::loadHTML($this->builder->build($beritaAcara))
+            ->setPaper('A4', 'landscape')
+            ->output();
+    }
+
+    public function namaFile(BeritaAcara $beritaAcara): string
+    {
+        $beritaAcara->loadMissing('programStudi');
+
+        return 'berita-acara-'.str_replace(['/', '\\'], '-', $beritaAcara->programStudi->nama_prodi.'-'.$beritaAcara->periode).'.pdf';
+    }
+}

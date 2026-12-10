@@ -27,7 +27,22 @@ class BeritaAcaraTemplateController extends Controller
     ];
 
     /**
-     * GET template berita acara untuk program studi.
+     * Placeholder yang harus ada supaya BA lengkap: tabel mahasiswa serta nama dan
+     * tanda tangan ketiga pejabat (SA-09).
+     */
+    private const REQUIRED_PLACEHOLDERS = [
+        '{{tabel_mahasiswa}}',
+        '{{ttd_kaprodi}}',
+        '{{ttd_manit}}',
+        '{{ttd_kadep}}',
+        '{{nama_kaprodi}}',
+        '{{nama_manit}}',
+        '{{nama_kadep}}',
+    ];
+
+    /**
+     * GET template berita acara untuk program studi. Status "default" berarti prodi
+     * belum mengunggah template dan BA memakai template bawaan sistem.
      */
     public function show(ProgramStudi $prodi): JsonResponse
     {
@@ -35,7 +50,40 @@ class BeritaAcaraTemplateController extends Controller
             'status' => 'success',
             'data' => [
                 'template' => $prodi->berita_acara_template,
+                'status_template' => $prodi->berita_acara_template ? 'aktif' : 'default',
+                'versi' => $prodi->berita_acara_template_versi,
                 'allowed_placeholders' => self::ALLOWED_PLACEHOLDERS,
+                'required_placeholders' => self::REQUIRED_PLACEHOLDERS,
+            ],
+        ]);
+    }
+
+    /**
+     * Preview template dengan data contoh, tanpa menyimpan (SA-09).
+     */
+    public function preview(Request $request, ProgramStudi $prodi): JsonResponse
+    {
+        $template = $request->input('template', $prodi->berita_acara_template)
+            ?? file_get_contents(resource_path('views/berita-acara/default.blade.php'));
+
+        $contoh = [
+            '{{prodi}}' => e($prodi->nama_prodi),
+            '{{periode}}' => 'Contoh Periode',
+            '{{nomor_surat}}' => '000/BA/CONTOH',
+            '{{tanggal_surat}}' => now()->toDateString(),
+            '{{tabel_mahasiswa}}' => '<table border="1"><tr><td>1</td><td>Nama Mahasiswa</td><td>NIM</td></tr></table>',
+            '{{ttd_kaprodi}}' => '[tanda tangan Kaprodi]',
+            '{{ttd_manit}}' => '[tanda tangan Manit]',
+            '{{ttd_kadep}}' => '[tanda tangan Kadep]',
+            '{{nama_kaprodi}}' => 'Nama Kaprodi',
+            '{{nama_manit}}' => 'Nama Manit',
+            '{{nama_kadep}}' => 'Nama Kadep',
+        ];
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'html' => str_replace(array_keys($contoh), array_values($contoh), $template),
             ],
         ]);
     }
@@ -80,15 +128,32 @@ class BeritaAcaraTemplateController extends Controller
                     'allowed_placeholders' => self::ALLOWED_PLACEHOLDERS,
                 ], 422);
             }
+
+            $missingPlaceholders = array_values(array_diff(self::REQUIRED_PLACEHOLDERS, $usedPlaceholders));
+
+            if ($missingPlaceholders !== []) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Template belum memuat placeholder wajib: '.implode(', ', $missingPlaceholders),
+                    'required_placeholders' => self::REQUIRED_PLACEHOLDERS,
+                ], 422);
+            }
         }
 
-        $prodi->update(['berita_acara_template' => $template]);
+        // Tiap perubahan template menaikkan versi; BA terbit menyimpan versi yang dipakai (K-23)
+        if ($template !== $prodi->berita_acara_template) {
+            $prodi->update([
+                'berita_acara_template' => $template,
+                'berita_acara_template_versi' => $prodi->berita_acara_template_versi + 1,
+            ]);
+        }
 
         return response()->json([
             'status' => 'success',
             'message' => 'Template berita acara berhasil diperbarui',
             'data' => [
                 'template' => $prodi->fresh()->berita_acara_template,
+                'versi' => $prodi->fresh()->berita_acara_template_versi,
             ],
         ]);
     }

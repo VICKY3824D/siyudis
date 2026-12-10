@@ -3,27 +3,44 @@
 namespace App\Http\Controllers\StafAkademik;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StafAkademik\KembalikanPengajuanRequest;
+use App\Http\Requests\StafAkademik\UbahDataPengajuanRequest;
 use App\Http\Requests\StoreDataPenilaianRequest;
 use App\Http\Resources\DataPenilaianResource;
-use App\Mail\RekapDataMahasiswaMail;
+use App\Models\BeritaAcara;
 use App\Models\DataBeritaAcaraMahasiswa;
 use App\Models\PengajuanYudisium;
+use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
+use App\Services\VerifikasiPengajuanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 
 class StafAkademikPengajuanController extends Controller
 {
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(
+        private PencatatRiwayat $pencatat,
+        private VerifikasiPengajuanService $verifikasi,
+        private KonfirmasiBeritaAcaraService $konfirmasiBeritaAcara,
+    ) {}
 
     /**
-     * Dashboard daftar mahasiswa dengan filter.
+     * Antrean pengajuan dengan filter prodi, status, tanggal, dan pencarian nama/NIM (STF-03).
      */
     public function index(Request $request): JsonResponse
     {
-        $query = PengajuanYudisium::with(['user.programStudi', 'yudisiumEvent']);
+        $query = PengajuanYudisium::with(['user.programStudi', 'yudisiumEvent', 'dataBeritaAcara'])
+            ->latest('submitted_at')
+            ->latest('id');
+
+        if ($request->filled('q')) {
+            $keyword = $request->string('q');
+            $query->whereHas('user', fn ($user) => $user->where(function ($search) use ($keyword) {
+                $search->where('nama', 'like', "%{$keyword}%")
+                    ->orWhere('nomor_induk', 'like', "%{$keyword}%");
+            }));
+        }
 
         // Filter status
         if ($request->filled('status')) {
@@ -64,6 +81,7 @@ class StafAkademikPengajuanController extends Controller
             'yudisiumEvent',
             'fieldValues.formField',
             'dataBeritaAcara',
+            'notificationLogs' => fn ($query) => $query->latest('id'),
         ]);
 
         return response()->json([
@@ -73,22 +91,67 @@ class StafAkademikPengajuanController extends Controller
     }
 
     /**
-     * Input/update 9 data penilaian (upsert).
-     *
-     * Pengajuan yang sudah dikonfirmasi mahasiswa hanya bisa diubah jika tertahan
-     * karena belum bebas pelanggaran. Statusnya kembali ke checking_akademik agar
-     * mahasiswa mengonfirmasi ulang data yang baru.
+     * Kembalikan pengajuan ke mahasiswa dengan catatan (STF-05).
+     */
+    public function kembalikan(KembalikanPengajuanRequest $request, PengajuanYudisium $pengajuan): JsonResponse
+    {
+        $pengajuan = $this->verifikasi->kembalikan($request->user(), $pengajuan->load('user'), $request->validated('catatan'));
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Pengajuan dikembalikan ke mahasiswa untuk diperbaiki',
+            'data' => $pengajuan,
+        ]);
+    }
+
+    /**
+     * Edit langsung identitas dan/atau file pengganti oleh staf (STF-06).
+     */
+    public function ubahData(UbahDataPengajuanRequest $request, PengajuanYudisium $pengajuan): JsonResponse
+    {
+        $pengajuan = $this->verifikasi->ubahData($request->user(), $pengajuan, $request->validated('field_values'));
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Data pengajuan berhasil diperbarui',
+            'data' => $pengajuan,
+        ]);
+    }
+
+    /**
+     * Input/update data penilaian (upsert). Mahasiswa mengecek datanya sekali di draft BA (T-13);
+     * alur rekap email lama sudah dihapus.
      */
     public function storePenilaian(
         StoreDataPenilaianRequest $request,
         PengajuanYudisium $pengajuan
     ): JsonResponse {
         // Validasi status
-        $allowedStatuses = ['submitted', 'checking_akademik', 'student_revision_requested'];
-        $tertahanPelanggaran = $pengajuan->status === 'confirmed_by_student'
-            && $pengajuan->dataBeritaAcara?->status_bebas_pelanggaran === false;
+        $allowedStatuses = ['submitted', 'checking_akademik'];
 
-        if (! in_array($pengajuan->status, $allowedStatuses) && ! $tertahanPelanggaran) {
+        // Data mahasiswa di BA dikunci selama approval dan setelah terbit (STF-12, K-37)
+        $beritaAcara = $pengajuan->beritaAcaraTerakhir();
+
+        if ($beritaAcara && ! in_array($beritaAcara->status, BeritaAcara::STATUS_BISA_DIUBAH, true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Berita acara mahasiswa ini sedang diproses atau sudah terbit, data penilaian tidak dapat diubah.',
+            ], 409);
+        }
+
+        // Data yang sudah dikonfirmasi mahasiswa terkunci, kecuali BA sedang ditolak pejabat (usulan T-30)
+        if ($beritaAcara?->pivot->status_konfirmasi === BeritaAcara::KONFIRMASI_DIKONFIRMASI
+            && $beritaAcara->status !== BeritaAcara::STATUS_DITOLAK) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Data sudah dikonfirmasi mahasiswa dan terkunci. Data hanya bisa diubah saat berita acara dikembalikan pejabat.',
+            ], 409);
+        }
+
+        // Atribut lengkap (predikat, kegiatan, dll.) diisi saat mahasiswa sudah di draft BA (STF-12)
+        $diDraftBeritaAcara = $beritaAcara !== null;
+
+        if (! in_array($pengajuan->status, $allowedStatuses) && ! $diDraftBeritaAcara) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pengajuan dengan status '.$pengajuan->status.' tidak dapat diubah datanya.',
@@ -97,15 +160,11 @@ class StafAkademikPengajuanController extends Controller
 
         $pengajuan->load(['user.programStudi']);
         $dataLama = $pengajuan->dataBeritaAcara;
-        $nilaiLama = $dataLama ? $dataLama->only([
-            'ipk', 'persen_nilai_d', 'sks_ditempuh', 'similarity_index',
-            'skor_bahasa_inggris', 'sertifikat_level', 'status_judul_pa',
-            'sertifikat_kompetensi', 'status_bebas_pelanggaran',
-        ]) : [];
+        $nilaiLama = $dataLama ? $dataLama->only(array_keys($request->validated())) : [];
 
-        $dataBeritaAcara = DB::transaction(function () use ($request, $pengajuan, $tertahanPelanggaran) {
-            // Update status jika dari submitted / tertahan pelanggaran -> checking_akademik
-            if ($pengajuan->status === 'submitted' || $tertahanPelanggaran) {
+        $dataBeritaAcara = DB::transaction(function () use ($request, $pengajuan) {
+            // Penilaian pertama memindahkan pengajuan dari submitted ke checking_akademik
+            if ($pengajuan->status === 'submitted') {
                 $pengajuan->update(['status' => 'checking_akademik']);
             }
 
@@ -123,9 +182,17 @@ class StafAkademikPengajuanController extends Controller
         foreach ($nilaiBaru as $field => $baru) {
             $lama = $nilaiLama[$field] ?? null;
             if ($lama != $baru) {
-                $perubahanField[$field] = ['lama' => $lama, 'baru' => $baru];
+                $perubahanField[$field] = [
+                    'lama' => is_array($lama) ? json_encode($lama) : $lama,
+                    'baru' => is_array($baru) ? json_encode($baru) : $baru,
+                ];
                 $jumlahPerubahan++;
             }
+        }
+
+        // Mahasiswa yang datanya diubah harus konfirmasi ulang di draft BA (K-36, usulan T-13)
+        if ($jumlahPerubahan > 0) {
+            $this->konfirmasiBeritaAcara->resetKonfirmasi($pengajuan);
         }
 
         $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
@@ -151,69 +218,15 @@ class StafAkademikPengajuanController extends Controller
     }
 
     /**
-     * Kirim email konfirmasi ke mahasiswa.
-     */
-    public function kirimKonfirmasi(Request $request, PengajuanYudisium $pengajuan): JsonResponse
-    {
-        // Validasi sudah ada data penilaian
-        if (! $pengajuan->dataBeritaAcara) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Data penilaian belum diinput, tidak dapat mengirim konfirmasi.',
-            ], 422);
-        }
-
-        // Validasi status
-        $allowedStatuses = ['checking_akademik', 'student_revision_requested', 'waiting_student_confirmation'];
-        if (! in_array($pengajuan->status, $allowedStatuses)) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Pengajuan dengan status '.$pengajuan->status.' tidak dapat dikirim konfirmasi.',
-            ], 409);
-        }
-
-        $pengajuan->load(['user.programStudi', 'yudisiumEvent', 'dataBeritaAcara']);
-
-        try {
-            // Kirim email secara sinkron
-            Mail::to($pengajuan->user->email)->send(new RekapDataMahasiswaMail($pengajuan));
-
-            // Update status setelah berhasil kirim email
-            $pengajuan->update(['status' => 'waiting_student_confirmation']);
-
-            $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
-            $namaProdi = $pengajuan->user->programStudi->kode ?? 'Unknown';
-
-            $this->pencatat->catat(
-                pelaku: $request->user(),
-                modul: 'pengajuan_yudisium',
-                jenis: 'perubahan_data',
-                objek: $pengajuan,
-                ringkasan: "Mengirim konfirmasi data ke mahasiswa {$namaMahasiswa} ({$namaProdi})"
-            );
-
-            return response()->json([
-                'status' => 'success',
-                'message' => 'Email konfirmasi berhasil dikirim ke '.$pengajuan->user->email,
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Gagal mengirim email: '.$e->getMessage(),
-            ], 502);
-        }
-    }
-
-    /**
      * Checklist akhir & routing ke Kaprodi.
      */
     public function checklist(Request $request, PengajuanYudisium $pengajuan): JsonResponse
     {
-        // Validasi status
-        if ($pengajuan->status !== 'confirmed_by_student') {
+        // Tandai benar setelah data penilaian diisi (STF-07); mahasiswa mengecek datanya di draft BA
+        if ($pengajuan->status !== 'checking_akademik' || ! $pengajuan->dataBeritaAcara) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Hanya pengajuan dengan status confirmed_by_student yang dapat di-checklist.',
+                'message' => 'Hanya pengajuan yang data penilaiannya sudah diisi yang dapat ditandai benar.',
             ], 409);
         }
 
@@ -226,10 +239,14 @@ class StafAkademikPengajuanController extends Controller
 
         $pengajuan->load(['user.programStudi']);
 
-        $pengajuan->update([
-            'status' => 'final_checked_akademik',
-            'checked_akademik_by' => $request->user()->id,
-        ]);
+        $beritaAcara = DB::transaction(function () use ($pengajuan, $request) {
+            $pengajuan->update([
+                'status' => 'final_checked_akademik',
+                'checked_akademik_by' => $request->user()->id,
+            ]);
+
+            return $this->verifikasi->masukkanKeBeritaAcara($pengajuan);
+        });
 
         $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
         $namaProdi = $pengajuan->user->programStudi->kode ?? 'Unknown';
@@ -245,7 +262,10 @@ class StafAkademikPengajuanController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Pengajuan berhasil di-checklist dan dirouting ke Kaprodi',
-            'data' => $pengajuan->fresh(['user', 'yudisiumEvent', 'checkedBy']),
+            'data' => [
+                ...$pengajuan->fresh(['user', 'yudisiumEvent', 'checkedBy'])->toArray(),
+                'berita_acara_id' => $beritaAcara?->id,
+            ],
         ]);
     }
 }

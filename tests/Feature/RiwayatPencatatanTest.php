@@ -10,6 +10,7 @@ use App\Models\TandaTangan;
 use App\Models\User;
 use App\Models\YudisiumEvent;
 use App\Services\PencatatRiwayat;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     $this->roles = collect(['super_admin', 'staf_akademik', 'mahasiswa', 'kaprodi', 'manit', 'kadep'])
@@ -111,6 +112,8 @@ test('approve berita acara oleh kaprodi dicatat di riwayat', function () {
         'program_studi_id' => $this->prodi->id,
     ]);
     TandaTangan::create(['user_id' => $kaprodi->id, 'file_path' => "tanda-tangan/{$kaprodi->id}.png"]);
+    Storage::fake('public');
+    Storage::disk('public')->put("tanda-tangan/{$kaprodi->id}.png", 'ttd');
 
     $this->actingAs($kaprodi, 'sanctum')
         ->patchJson("/api/kaprodi/berita-acara/{$this->beritaAcara->id}/approve")

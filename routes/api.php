@@ -10,15 +10,19 @@ use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\BeritaAcaraPdfController;
 use App\Http\Controllers\BeritaAcaraTemplateController;
 use App\Http\Controllers\DosenPembimbingController;
+use App\Http\Controllers\GuideDocumentController;
 use App\Http\Controllers\Kadep\KadepBeritaAcaraController;
 use App\Http\Controllers\Kaprodi\KaprodiBeritaAcaraController;
+use App\Http\Controllers\MahasiswaDashboardController;
 use App\Http\Controllers\Manit\ManitBeritaAcaraController;
 use App\Http\Controllers\PengajuanKonfirmasiController;
 use App\Http\Controllers\PengajuanYudisiumController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProgramStudiController;
+use App\Http\Controllers\StafAkademik\NotifikasiController;
 use App\Http\Controllers\StafAkademik\StafAkademikBeritaAcaraController;
 use App\Http\Controllers\StafAkademik\StafAkademikPengajuanController;
+use App\Http\Controllers\StafAkademik\StafDashboardController;
 use App\Http\Controllers\TandaTanganController;
 use App\Http\Controllers\UploadController;
 use Illuminate\Http\Request;
@@ -53,11 +57,20 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/pengajuan', [PengajuanYudisiumController::class, 'update']);
     });
 
-    // Konfirmasi Data Penilaian (Mahasiswa)
+    Route::get('/mahasiswa/dashboard', MahasiswaDashboardController::class)->middleware('role:mahasiswa');
+
+    // Draft BA dan konfirmasi data di dalamnya (Mahasiswa)
     Route::middleware('role:mahasiswa')->prefix('pengajuan/me')->group(function () {
-        Route::get('/rekap', [PengajuanKonfirmasiController::class, 'rekap']);
-        Route::patch('/konfirmasi', [PengajuanKonfirmasiController::class, 'konfirmasi']);
+        Route::get('/berita-acara', [PengajuanKonfirmasiController::class, 'beritaAcara']);
+        Route::post('/berita-acara/konfirmasi', [PengajuanKonfirmasiController::class, 'konfirmasiBeritaAcara']);
+        Route::post('/berita-acara/catatan-revisi', [PengajuanKonfirmasiController::class, 'catatanRevisiBeritaAcara']);
     });
+
+    // Panduan dan template unduhan (GLB-06); izin unggah/hapus dicek per kategori
+    Route::get('/panduan', [GuideDocumentController::class, 'index']);
+    Route::get('/panduan/{guideDocument}/unduh', [GuideDocumentController::class, 'unduh']);
+    Route::post('/panduan', [GuideDocumentController::class, 'store']);
+    Route::delete('/panduan/{guideDocument}', [GuideDocumentController::class, 'destroy']);
 
     // Upload Dokumen
     Route::post('/uploads', [UploadController::class, 'store']);
@@ -74,37 +87,53 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Staf Akademik Routes
     Route::middleware('role:staf_akademik,super_admin')->prefix('staf-akademik')->group(function () {
+        Route::get('/dashboard', StafDashboardController::class);
         Route::get('/pengajuan', [StafAkademikPengajuanController::class, 'index']);
         Route::get('/pengajuan/{pengajuan}', [StafAkademikPengajuanController::class, 'show']);
+        Route::post('/pengajuan/{pengajuan}/kembalikan', [StafAkademikPengajuanController::class, 'kembalikan']);
+        Route::patch('/pengajuan/{pengajuan}/field-values', [StafAkademikPengajuanController::class, 'ubahData']);
         Route::put('/pengajuan/{pengajuan}/penilaian', [StafAkademikPengajuanController::class, 'storePenilaian']);
-        Route::post('/pengajuan/{pengajuan}/kirim-konfirmasi', [StafAkademikPengajuanController::class, 'kirimKonfirmasi']);
         Route::post('/pengajuan/{pengajuan}/checklist', [StafAkademikPengajuanController::class, 'checklist']);
+
+        Route::get('/notifikasi', [NotifikasiController::class, 'index']);
+        Route::post('/notifikasi/{notificationLog}/kirim-ulang', [NotifikasiController::class, 'kirimUlang']);
 
         Route::post('/yudisium-events', [YudisiumEventController::class, 'store']);
         Route::patch('/yudisium-events/{event}', [YudisiumEventController::class, 'update']);
 
+        Route::get('/berita-acara', [StafAkademikBeritaAcaraController::class, 'index']);
+        Route::get('/berita-acara/{beritaAcara}', [StafAkademikBeritaAcaraController::class, 'show']);
+        Route::get('/berita-acara/{beritaAcara}/catatan', [StafAkademikBeritaAcaraController::class, 'catatan']);
+        Route::post('/berita-acara/{beritaAcara}/kirim-draft', [StafAkademikBeritaAcaraController::class, 'kirimDraft']);
+        Route::post('/berita-acara/{beritaAcara}/ajukan', [StafAkademikBeritaAcaraController::class, 'ajukan']);
         Route::post('/berita-acara', [StafAkademikBeritaAcaraController::class, 'store']);
         Route::patch('/berita-acara/{beritaAcara}', [StafAkademikBeritaAcaraController::class, 'update']);
     });
 
-    // Approval per berita acara: Kaprodi (prodi sendiri) -> Manit & Kadep (paralel)
+    // Approval per berita acara berjenjang: Kaprodi (prodi sendiri) -> Manit -> Kadep
     Route::middleware('role:kaprodi')->prefix('kaprodi')->group(function () {
         Route::get('/berita-acara', [KaprodiBeritaAcaraController::class, 'index']);
+        Route::get('/berita-acara/status-prodi', [KaprodiBeritaAcaraController::class, 'statusProdi']);
         Route::get('/berita-acara/{beritaAcara}', [KaprodiBeritaAcaraController::class, 'show']);
+        Route::get('/berita-acara/{beritaAcara}/mahasiswa', [KaprodiBeritaAcaraController::class, 'mahasiswa']);
         Route::patch('/berita-acara/{beritaAcara}/approve', [KaprodiBeritaAcaraController::class, 'approve']);
         Route::patch('/berita-acara/{beritaAcara}/reject', [KaprodiBeritaAcaraController::class, 'reject']);
     });
 
     Route::middleware('role:manit')->prefix('manit')->group(function () {
         Route::get('/berita-acara', [ManitBeritaAcaraController::class, 'index']);
+        Route::get('/berita-acara/status-prodi', [ManitBeritaAcaraController::class, 'statusProdi']);
         Route::get('/berita-acara/{beritaAcara}', [ManitBeritaAcaraController::class, 'show']);
+        Route::get('/berita-acara/{beritaAcara}/mahasiswa', [ManitBeritaAcaraController::class, 'mahasiswa']);
         Route::patch('/berita-acara/{beritaAcara}/approve', [ManitBeritaAcaraController::class, 'approve']);
         Route::patch('/berita-acara/{beritaAcara}/reject', [ManitBeritaAcaraController::class, 'reject']);
     });
 
     Route::middleware('role:kadep')->prefix('kadep')->group(function () {
         Route::get('/berita-acara', [KadepBeritaAcaraController::class, 'index']);
+        Route::get('/berita-acara/status-prodi', [KadepBeritaAcaraController::class, 'statusProdi']);
         Route::get('/berita-acara/{beritaAcara}', [KadepBeritaAcaraController::class, 'show']);
+        Route::get('/berita-acara/{beritaAcara}/mahasiswa', [KadepBeritaAcaraController::class, 'mahasiswa']);
         Route::patch('/berita-acara/{beritaAcara}/approve', [KadepBeritaAcaraController::class, 'approve']);
         Route::patch('/berita-acara/{beritaAcara}/reject', [KadepBeritaAcaraController::class, 'reject']);
     });
@@ -121,6 +150,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Berita Acara Template
         Route::get('/program-studi/{prodi}/berita-acara-template', [BeritaAcaraTemplateController::class, 'show']);
         Route::put('/program-studi/{prodi}/berita-acara-template', [BeritaAcaraTemplateController::class, 'update']);
+        Route::post('/program-studi/{prodi}/berita-acara-template/preview', [BeritaAcaraTemplateController::class, 'preview']);
 
         Route::apiResource('forms', FormController::class);
 

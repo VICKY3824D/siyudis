@@ -23,12 +23,27 @@ class PengajuanYudisium extends Model
         'checked_akademik_by',
         'catatan_koreksi_mahasiswa',
         'catatan_revisi_internal',
+        'catatan_pengembalian',
+        'dikembalikan_at',
+        'dikembalikan_by',
     ];
+
+    public const STATUS_SUBMITTED = 'submitted';
+
+    public const STATUS_DIKEMBALIKAN = 'dikembalikan';
+
+    /**
+     * Status yang datanya masih boleh diedit langsung oleh staf (STF-06).
+     *
+     * @var list<string>
+     */
+    public const STATUS_BISA_DIEDIT_STAF = ['submitted', 'dikembalikan', 'checking_akademik'];
 
     protected function casts(): array
     {
         return [
             'submitted_at' => 'datetime',
+            'dikembalikan_at' => 'datetime',
         ];
     }
 
@@ -60,7 +75,21 @@ class PengajuanYudisium extends Model
     public function beritaAcara(): BelongsToMany
     {
         return $this->belongsToMany(BeritaAcara::class, 'berita_acara_pengajuan', 'pengajuan_id', 'berita_acara_id')
+            ->withPivot(['status_konfirmasi', 'catatan_revisi', 'catatan_revisi_at', 'dikonfirmasi_at'])
             ->withTimestamps();
+    }
+
+    /**
+     * BA terbaru yang memuat pengajuan ini, kalau ada.
+     */
+    public function beritaAcaraTerakhir(): ?BeritaAcara
+    {
+        return $this->beritaAcara()->latest('berita_acara.id')->first();
+    }
+
+    public function notificationLogs(): HasMany
+    {
+        return $this->hasMany(NotificationLog::class, 'pengajuan_id');
     }
 
     public function riwayatPerubahan(): HasMany

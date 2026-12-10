@@ -5,16 +5,106 @@ namespace App\Http\Controllers\StafAkademik;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreBeritaAcaraRequest;
 use App\Http\Requests\UpdateBeritaAcaraRequest;
+use App\Http\Resources\BeritaAcaraStafResource;
 use App\Models\BeritaAcara;
+use App\Models\BeritaAcaraApproval;
 use App\Models\PengajuanYudisium;
 use App\Models\YudisiumEvent;
+use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class StafAkademikBeritaAcaraController extends Controller
 {
-    public function __construct(private PencatatRiwayat $pencatat) {}
+    public function __construct(
+        private PencatatRiwayat $pencatat,
+        private KonfirmasiBeritaAcaraService $konfirmasi,
+    ) {}
+
+    /**
+     * Daftar BA untuk staf: card per prodi dengan jumlah atribut lengkap dibanding total (N-05, STF-10).
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $beritaAcara = BeritaAcara::query()
+            ->with(['programStudi', 'yudisiumEvent', 'pengajuan.dataBeritaAcara'])
+            ->when($request->filled('yudisium_event_id'), fn ($query) => $query->where('yudisium_event_id', $request->integer('yudisium_event_id')))
+            ->when($request->filled('program_studi_id'), fn ($query) => $query->where('program_studi_id', $request->integer('program_studi_id')))
+            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
+            ->latest('id')
+            ->paginate($request->integer('limit', 15));
+
+        return BeritaAcaraStafResource::collection($beritaAcara)
+            ->additional(['status' => 'success'])
+            ->response();
+    }
+
+    /**
+     * Detail BA beserta tabel mahasiswanya (N-05, STF-11).
+     */
+    public function show(BeritaAcara $beritaAcara): JsonResponse
+    {
+        $beritaAcara->load(['programStudi', 'yudisiumEvent', 'pengajuan.user', 'pengajuan.dataBeritaAcara']);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => new BeritaAcaraStafResource($beritaAcara),
+        ]);
+    }
+
+    /**
+     * Catatan pengembalian dari pejabat per dokumen BA (STF-13).
+     */
+    public function catatan(BeritaAcara $beritaAcara): JsonResponse
+    {
+        $catatanPejabat = $beritaAcara->approvals()
+            ->where('status', BeritaAcaraApproval::STATUS_REJECTED)
+            ->orderBy('acted_at')
+            ->get(['cycle', 'role', 'approver_nama', 'catatan', 'acted_at']);
+
+        $catatanMahasiswa = $beritaAcara->pengajuan()
+            ->with('user:id,nama,nomor_induk')
+            ->whereNotNull('berita_acara_pengajuan.catatan_revisi')
+            ->get()
+            ->map(fn ($pengajuan) => [
+                'pengajuan_id' => $pengajuan->id,
+                'nama' => $pengajuan->user?->nama,
+                'nomor_induk' => $pengajuan->user?->nomor_induk,
+                'status_konfirmasi' => $pengajuan->pivot->status_konfirmasi,
+                'catatan' => $pengajuan->pivot->catatan_revisi,
+                'dikirim_at' => $pengajuan->pivot->catatan_revisi_at,
+            ]);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'catatan_mahasiswa' => $catatanMahasiswa,
+                'catatan_pejabat' => $catatanPejabat,
+            ],
+        ]);
+    }
+
+    /**
+     * Kirim draft BA ke semua mahasiswa di dalamnya untuk dikonfirmasi (STF-15, usulan T-13).
+     */
+    public function kirimDraft(Request $request, BeritaAcara $beritaAcara): JsonResponse
+    {
+        $this->konfirmasi->kirimDraft($request->user(), $beritaAcara);
+
+        return $this->show($beritaAcara->refresh());
+    }
+
+    /**
+     * Kirim BA ke Kaprodi setelah semua atribut lengkap dan semua mahasiswa konfirmasi (STF-16, usulan T-13).
+     */
+    public function ajukan(Request $request, BeritaAcara $beritaAcara): JsonResponse
+    {
+        $this->konfirmasi->ajukanKeKaprodi($request->user(), $beritaAcara);
+
+        return $this->show($beritaAcara->refresh());
+    }
 
     public function store(StoreBeritaAcaraRequest $request): JsonResponse
     {
@@ -46,7 +136,14 @@ class StafAkademikBeritaAcaraController extends Controller
                 ], 422);
             }
 
-            if ($pengajuan->beritaAcara()->exists()) {
+            // Mahasiswa yang sudah otomatis masuk draft BA prodi ini boleh diajukan (usulan T-29)
+            $sudahDiBaLain = $pengajuan->beritaAcara()
+                ->where(fn ($query) => $query->whereNotIn('berita_acara.status', BeritaAcara::STATUS_BISA_DIUBAH)
+                    ->orWhere('berita_acara.yudisium_event_id', '!=', $validated['yudisium_event_id'])
+                    ->orWhere('berita_acara.program_studi_id', '!=', $validated['program_studi_id']))
+                ->exists();
+
+            if ($sudahDiBaLain) {
                 return response()->json([
                     'status' => 'error',
                     'message' => 'Salah satu pengajuan sudah terdaftar di berita acara lain',
@@ -57,11 +154,11 @@ class StafAkademikBeritaAcaraController extends Controller
         $event = YudisiumEvent::findOrFail($validated['yudisium_event_id']);
 
         $beritaAcara = DB::transaction(function () use ($request, $validated, $event) {
-            // Pakai draft yang dibuat otomatis saat periode dibuat, kalau masih ada
+            // Pakai draft otomatis atau BA yang ditolak untuk prodi + periode ini (usulan T-27)
             $beritaAcara = BeritaAcara::query()
                 ->where('yudisium_event_id', $validated['yudisium_event_id'])
                 ->where('program_studi_id', $validated['program_studi_id'])
-                ->where('status', 'draft')
+                ->whereIn('status', BeritaAcara::STATUS_BISA_DIUBAH)
                 ->lockForUpdate()
                 ->first() ?? new BeritaAcara;
 
@@ -74,7 +171,7 @@ class StafAkademikBeritaAcaraController extends Controller
                 'diajukan_at' => now(),
             ])->save();
 
-            $beritaAcara->pengajuan()->attach($validated['pengajuan_ids']);
+            $beritaAcara->pengajuan()->syncWithoutDetaching($validated['pengajuan_ids']);
 
             return $beritaAcara;
         });
@@ -100,6 +197,14 @@ class StafAkademikBeritaAcaraController extends Controller
 
     public function update(UpdateBeritaAcaraRequest $request, BeritaAcara $beritaAcara): JsonResponse
     {
+        // BA terbit dikunci total (STF-09, K-37)
+        if ($beritaAcara->isTerbit()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Berita acara sudah terbit dan tidak dapat diubah.',
+            ], 409);
+        }
+
         $beritaAcara->load(['programStudi']);
         $nilaiLama = $beritaAcara->only(['nomor_surat', 'tanggal_surat', 'periode']);
         $nilaiBaru = $request->validated();
