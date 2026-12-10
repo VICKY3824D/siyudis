@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -23,6 +24,13 @@ class User extends Authenticatable
      * @var list<string>
      */
     public const ROLE_JABATAN = ['kaprodi', 'kadep', 'manit'];
+
+    /**
+     * Satu-satunya kombinasi role yang boleh dipegang bersamaan.
+     *
+     * @var list<string>
+     */
+    public const ROLE_GANDA = ['staf_akademik', 'super_admin'];
 
     protected $table = 'users';
 
@@ -61,6 +69,13 @@ class User extends Authenticatable
         static::saving(function (User $user): void {
             $user->kunci_jabatan = $user->hitungKunciJabatan();
         });
+
+        static::saved(function (User $user): void {
+            if ($user->role_id && ($user->wasRecentlyCreated || $user->wasChanged('role_id'))) {
+                $user->roles()->syncWithoutDetaching([$user->role_id]);
+                $user->unsetRelation('roles');
+            }
+        });
     }
 
     private function hitungKunciJabatan(): ?string
@@ -88,6 +103,14 @@ class User extends Authenticatable
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class, 'role_id');
+    }
+
+    /**
+     * Semua role user. Role utama (role_id) selalu ikut di sini.
+     */
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'role_user');
     }
 
     /**
@@ -132,6 +155,26 @@ class User extends Authenticatable
 
     /* ==================== HELPER METHODS ==================== */
 
+    /**
+     * Nama semua role user, termasuk role utama.
+     *
+     * @return list<string>
+     */
+    public function namaRole(): array
+    {
+        return $this->roles->pluck('name')
+            ->push($this->role?->name)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function hasRole(string ...$roles): bool
+    {
+        return array_intersect($roles, $this->namaRole()) !== [];
+    }
+
     public function isMahasiswa(): bool
     {
         return $this->role?->name === 'mahasiswa';
@@ -139,7 +182,7 @@ class User extends Authenticatable
 
     public function isStafAkademik(): bool
     {
-        return $this->role?->name === 'staf_akademik';
+        return $this->hasRole('staf_akademik');
     }
 
     public function isKaprodi(): bool
@@ -171,7 +214,7 @@ class User extends Authenticatable
 
     public function isSuperAdmin(): bool
     {
-        return $this->role?->name === 'super_admin';
+        return $this->hasRole('super_admin');
     }
 
     /**

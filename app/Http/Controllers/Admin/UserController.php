@@ -13,7 +13,6 @@ use App\Services\UserAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
@@ -25,9 +24,9 @@ class UserController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $users = User::query()
-            ->with(['role', 'programStudi'])
-            ->when($request->role_id, fn ($q) => $q->where('role_id', $request->role_id))
-            ->when($request->filled('role'), fn ($q) => $q->whereHas('role', fn ($role) => $role->where('name', $request->string('role'))))
+            ->with(['role', 'roles', 'programStudi'])
+            ->when($request->role_id, fn ($q) => $q->whereHas('roles', fn ($role) => $role->whereKey($request->integer('role_id'))))
+            ->when($request->filled('role'), fn ($q) => $q->whereHas('roles', fn ($role) => $role->where('name', $request->string('role'))))
             ->when($request->has('is_active'), fn ($q) => $q->where('is_active', $request->boolean('is_active')))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $keyword = $request->string('q');
@@ -44,23 +43,14 @@ class UserController extends Controller
         return UserResource::collection($users);
     }
 
-    public function store(StoreUserRequest $request)
+    public function store(StoreUserRequest $request): UserResource
     {
-        $user = User::create([
-            'nomor_induk' => 'STAFF-'.Str::random(8),
-            'nama' => $request->nama,
-            'email' => $request->email,
-            'role_id' => $request->role_id,
-            'program_studi_id' => $request->program_studi_id,
-            'password' => bcrypt(Str::random(16)),
-        ]);
-
-        return new UserResource($user->load('role'));
+        return new UserResource($this->userAccess->buat($request->validated()));
     }
 
-    public function show(User $user)
+    public function show(User $user): UserResource
     {
-        return new UserResource($user->load(['role', 'programStudi']));
+        return new UserResource($user->load(['role', 'roles', 'programStudi']));
     }
 
     public function update(UpdateUserRequest $request, User $user): UserResource

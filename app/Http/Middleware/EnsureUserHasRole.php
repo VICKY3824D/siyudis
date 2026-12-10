@@ -4,14 +4,18 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class EnsureUserHasRole
 {
-    public function handle(Request $request, Closure $next, ...$roles)
+    /**
+     * Lolos kalau salah satu role user (termasuk role ganda staf + super admin) ada di daftar.
+     */
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         $user = $request->user();
 
-        if (!$user || !$user->role || !in_array($user->role->name, $roles)) {
+        if (! $user || ! $user->hasRole(...$roles)) {
             return response()->json(['message' => 'Forbidden'], 403);
         }
 

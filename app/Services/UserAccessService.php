@@ -7,7 +7,10 @@ use App\Models\BeritaAcara;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\YudisiumEvent;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Aturan manajemen akun oleh super admin: perubahan role/prodi, aktif/nonaktif,
@@ -18,24 +21,54 @@ class UserAccessService
     public function __construct(private PencatatRiwayat $pencatat) {}
 
     /**
-     * Ubah role dan/atau prodi user.
+     * Buat akun non-mahasiswa dengan satu role atau role ganda staf + super admin.
      *
-     * @param  array{nama?: string, role_id?: int, program_studi_id?: int|null}  $data
+     * @param  array{nama: string, email: string, role_id?: int, role_ids?: list<int>, program_studi_id?: int|null}  $data
+     */
+    public function buat(array $data): User
+    {
+        return DB::transaction(function () use ($data) {
+            $roles = Role::query()->whereKey($data['role_ids'] ?? [$data['role_id']])->get();
+
+            $user = User::create([
+                'nomor_induk' => 'STAFF-'.Str::random(8),
+                'nama' => $data['nama'],
+                'email' => $data['email'],
+                'role_id' => $this->roleUtama($roles)->id,
+                'program_studi_id' => $data['program_studi_id'] ?? null,
+                'password' => bcrypt(Str::random(16)),
+            ]);
+
+            $user->roles()->sync($roles->modelKeys());
+
+            return $user->load(['role', 'roles']);
+        });
+    }
+
+    /**
+     * Ubah role dan/atau prodi user. Role ganda dikirim lewat role_ids; super admin
+     * terakhir harus menunjuk super admin lain sebelum melepas role super admin.
+     *
+     * @param  array{nama?: string, role_id?: int, role_ids?: list<int>, program_studi_id?: int|null}  $data
      */
     public function ubahAkses(User $pelaku, User $user, array $data): User
     {
         return DB::transaction(function () use ($pelaku, $user, $data) {
-            $user = User::query()->with(['role', 'programStudi'])->lockForUpdate()->findOrFail($user->id);
+            $user = User::query()->with(['role', 'roles', 'programStudi'])->lockForUpdate()->findOrFail($user->id);
+
+            $roleIdsBaru = $data['role_ids'] ?? (array_key_exists('role_id', $data) ? [$data['role_id']] : null);
+            $rolesBaru = $roleIdsBaru === null ? null : Role::query()->whereKey($roleIdsBaru)->get();
 
             $roleLama = $user->role;
-            $roleBaru = array_key_exists('role_id', $data) ? Role::findOrFail($data['role_id']) : $roleLama;
+            $namaRoleLama = $user->namaRole();
+            $roleBaru = $rolesBaru === null ? $roleLama : $this->roleUtama($rolesBaru);
             $prodiBaru = array_key_exists('program_studi_id', $data) ? $data['program_studi_id'] : $user->program_studi_id;
 
             $roleBerubah = $roleBaru?->id !== $roleLama?->id;
             $prodiBerubah = (int) $prodiBaru !== (int) $user->program_studi_id;
 
-            if ($roleBerubah && $user->isSuperAdmin()) {
-                $this->pastikanBukanSuperAdminTerakhir($user, 'diubah rolenya');
+            if ($rolesBaru !== null && $user->isSuperAdmin() && ! $rolesBaru->contains('name', 'super_admin')) {
+                $this->pastikanBukanSuperAdminTerakhir($user, 'melepas role super admin');
             }
 
             $jabatanBerubah = ($roleBerubah && ($user->isPejabat() || $this->isRoleJabatan($roleBaru)))
@@ -50,10 +83,15 @@ class UserAccessService
             }
 
             $prodiLama = $user->programStudi?->nama_prodi;
-            $user->update($data);
-            $user->load(['role', 'programStudi']);
+            $user->update(Arr::except($data, ['role_ids']) + ['role_id' => $roleBaru?->id]);
 
-            $this->catatPerubahanAkses($pelaku, $user, $roleLama?->name, $prodiLama);
+            if ($rolesBaru !== null) {
+                $user->roles()->sync($rolesBaru->modelKeys());
+            }
+
+            $user->load(['role', 'roles', 'programStudi']);
+
+            $this->catatPerubahanAkses($pelaku, $user, $namaRoleLama, $prodiLama);
 
             return $user;
         });
@@ -65,7 +103,7 @@ class UserAccessService
     public function ubahStatus(User $pelaku, User $user, bool $aktif): User
     {
         return DB::transaction(function () use ($pelaku, $user, $aktif) {
-            $user = User::query()->with(['role', 'programStudi'])->lockForUpdate()->findOrFail($user->id);
+            $user = User::query()->with(['role', 'roles', 'programStudi'])->lockForUpdate()->findOrFail($user->id);
 
             if ($user->is_active === $aktif) {
                 return $user;
@@ -111,7 +149,7 @@ class UserAccessService
     public function hapus(User $pelaku, User $user): void
     {
         DB::transaction(function () use ($pelaku, $user) {
-            $user = User::query()->with('role')->lockForUpdate()->findOrFail($user->id);
+            $user = User::query()->with(['role', 'roles'])->lockForUpdate()->findOrFail($user->id);
 
             if ($user->isSuperAdmin()) {
                 $this->pastikanBukanSuperAdminTerakhir($user, 'dihapus');
@@ -151,6 +189,16 @@ class UserAccessService
         });
     }
 
+    /**
+     * Role utama untuk users.role_id: super admin kalau dipegang, selain itu satu-satunya role.
+     *
+     * @param  Collection<int, Role>  $roles
+     */
+    private function roleUtama(Collection $roles): Role
+    {
+        return $roles->firstWhere('name', 'super_admin') ?? $roles->first();
+    }
+
     private function isRoleJabatan(?Role $role): bool
     {
         return in_array($role?->name, User::ROLE_JABATAN, true);
@@ -161,11 +209,11 @@ class UserAccessService
         $superAdminAktifLain = User::query()
             ->whereKeyNot($user->id)
             ->where('is_active', true)
-            ->whereHas('role', fn ($query) => $query->where('name', 'super_admin'))
+            ->whereHas('roles', fn ($query) => $query->where('name', 'super_admin'))
             ->exists();
 
         if (! $superAdminAktifLain) {
-            throw new AksiDitolakException("Super admin terakhir tidak dapat {$aksi}.");
+            throw new AksiDitolakException("Super admin terakhir tidak dapat {$aksi}. Tunjuk staf lain menjadi super admin terlebih dahulu.");
         }
     }
 
@@ -201,13 +249,17 @@ class UserAccessService
 
     /**
      * Catat perubahan role dan/atau prodi user ke riwayat (N-06).
+     *
+     * @param  list<string>  $namaRoleLama
      */
-    private function catatPerubahanAkses(User $pelaku, User $user, ?string $roleLama, ?string $prodiLama): void
+    private function catatPerubahanAkses(User $pelaku, User $user, array $namaRoleLama, ?string $prodiLama): void
     {
         $perubahan = [];
+        $roleLama = collect($namaRoleLama)->sort()->implode(', ') ?: null;
+        $roleBaru = collect($user->namaRole())->sort()->implode(', ') ?: null;
 
-        if ($roleLama !== $user->role?->name) {
-            $perubahan['role'] = ['lama' => $roleLama, 'baru' => $user->role?->name];
+        if ($roleLama !== $roleBaru) {
+            $perubahan['role'] = ['lama' => $roleLama, 'baru' => $roleBaru];
         }
 
         if ($prodiLama !== $user->programStudi?->nama_prodi) {

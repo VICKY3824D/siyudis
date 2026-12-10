@@ -176,6 +176,92 @@ test('super admin bisa dinonaktifkan kalau masih ada super admin aktif lain', fu
         ->assertJsonPath('data.is_active', false);
 });
 
+// --- Role ganda staf akademik + super admin ---
+
+test('super admin bisa menambahkan role staf akademik ke dirinya sendiri', function () {
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$this->admin->id}", [
+            'role_ids' => [$this->roles['super_admin']->id, $this->roles['staf_akademik']->id],
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.role.name', 'super_admin');
+
+    $roles = $this->actingAs($this->admin, 'sanctum')
+        ->getJson("/api/admin/users/{$this->admin->id}")
+        ->assertOk()
+        ->json('data.roles.*.name');
+
+    expect($roles)->toEqualCanonicalizing(['super_admin', 'staf_akademik']);
+});
+
+test('staf yang ditunjuk super admin mendapat akses admin dan tetap staf', function () {
+    $staf = buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->postJson('/api/admin/users', [
+            'nama' => 'Staf Baru',
+            'email' => 'staf.baru@example.com',
+            'role_ids' => [$this->roles['staf_akademik']->id, $this->roles['super_admin']->id],
+        ])
+        ->assertCreated()
+        ->assertJsonCount(2, 'data.roles');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$staf->id}", [
+            'role_ids' => [$this->roles['staf_akademik']->id, $this->roles['super_admin']->id],
+        ])
+        ->assertOk();
+
+    $staf->refresh();
+
+    expect($staf->isSuperAdmin())->toBeTrue()
+        ->and($staf->isStafAkademik())->toBeTrue();
+
+    $this->actingAs($staf, 'sanctum')->getJson('/api/admin/users')->assertOk();
+});
+
+test('role ganda selain staf akademik dan super admin ditolak 422', function () {
+    $staf = buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$staf->id}", [
+            'role_ids' => [$this->roles['staf_akademik']->id, $this->roles['kaprodi']->id],
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('role_ids');
+
+    expect($staf->fresh()->namaRole())->toBe(['staf_akademik']);
+});
+
+test('super admin terakhir harus menunjuk super admin lain sebelum melepas role super admin', function () {
+    $this->admin->roles()->attach($this->roles['staf_akademik']);
+    $staf = buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$this->admin->id}", ['role_ids' => [$this->roles['staf_akademik']->id]])
+        ->assertStatus(409)
+        ->assertJsonPath('message', 'Super admin terakhir tidak dapat melepas role super admin. Tunjuk staf lain menjadi super admin terlebih dahulu.');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$staf->id}", [
+            'role_ids' => [$this->roles['staf_akademik']->id, $this->roles['super_admin']->id],
+        ])
+        ->assertOk();
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$this->admin->id}", ['role_ids' => [$this->roles['staf_akademik']->id]])
+        ->assertOk()
+        ->assertJsonPath('data.role.name', 'staf_akademik')
+        ->assertJsonCount(1, 'data.roles');
+
+    app('auth')->forgetGuards();
+
+    $mantanAdmin = $this->admin->fresh();
+
+    $this->actingAs($mantanAdmin, 'sanctum')->getJson('/api/admin/users')->assertForbidden();
+    $this->actingAs($mantanAdmin, 'sanctum')->getJson('/api/staf-akademik/dashboard')->assertOk();
+});
+
 // --- SA-03: nonaktif dan hapus ---
 
 test('menonaktifkan akun mencabut token dan dicatat di riwayat', function () {

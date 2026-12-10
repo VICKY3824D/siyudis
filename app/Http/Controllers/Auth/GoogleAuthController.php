@@ -91,7 +91,7 @@ class GoogleAuthController extends Controller
                 'status' => 'success',
                 'message' => 'Login berhasil',
                 'data' => [
-                    'user' => $user->load('programStudi'),
+                    'user' => $user->load(['programStudi', 'role', 'roles']),
                     'token' => $token,
                     'token_type' => 'Bearer',
                 ],
