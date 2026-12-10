@@ -14,7 +14,7 @@ class ProfileController extends Controller
      */
     public function show(Request $request): JsonResponse
     {
-        $user = $request->user()->load(['programStudi', 'role']);
+        $user = $request->user()->load(['programStudi', 'role', 'roles']);
 
         return response()->json([
             'status' => 'success',
@@ -64,7 +64,7 @@ class ProfileController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Profil berhasil diperbarui',
-            'data' => $user->fresh()->load(['programStudi', 'role']),
+            'data' => $user->fresh()->load(['programStudi', 'role', 'roles']),
         ]);
     }
 }
