@@ -12,6 +12,33 @@ use Illuminate\Support\Facades\Log;
 class PencatatRiwayat
 {
     /**
+     * Field yang nilainya berbeda antara data lama dan baru, siap dipakai sebagai
+     * $perubahanField. Dibandingkan longgar (!=) supaya "3.5" dan 3.5 tidak dianggap berubah;
+     * nilai array disimpan sebagai JSON.
+     *
+     * @param  array<string, mixed>  $nilaiLama
+     * @param  array<string, mixed>  $nilaiBaru
+     * @return array<string, array{lama: mixed, baru: mixed}>
+     */
+    public function bandingkan(array $nilaiLama, array $nilaiBaru): array
+    {
+        $perubahan = [];
+
+        foreach ($nilaiBaru as $field => $baru) {
+            $lama = $nilaiLama[$field] ?? null;
+
+            if ($lama != $baru) {
+                $perubahan[$field] = [
+                    'lama' => is_array($lama) ? json_encode($lama) : $lama,
+                    'baru' => is_array($baru) ? json_encode($baru) : $baru,
+                ];
+            }
+        }
+
+        return $perubahan;
+    }
+
+    /**
      * Catat satu aktivitas ke riwayat perubahan bersama (GLB-07).
      *
      * Objek menentukan subjek riwayat: pengajuan, berita acara, user sasaran

@@ -28,7 +28,7 @@ class StoreGuideDocumentRequest extends FormRequest
         return [
             'kategori' => ['required', 'string', Rule::in(array_keys(GuideDocument::KATEGORI))],
             'judul' => ['nullable', 'string', 'max:255'],
-            'file' => ['required', 'file', 'mimes:pdf', 'max:10240'],
+            'file' => ['required', 'file', 'mimes:'.implode(',', config('siyudis.upload.panduan.mimes')), 'max:'.config('siyudis.upload.panduan.max_kb')],
         ];
     }
 }

@@ -19,43 +19,9 @@ class RiwayatPerubahanController extends Controller
             'beritaAcara.programStudi:id,nama_prodi',
             'targetUser:id,nama,email',
             'yudisiumEvent:id,nama_event,periode',
-        ])->latest();
+        ])->filter($this->filterDari($request))->latest();
 
-        if ($request->filled('role_name')) {
-            $query->where('role_name', $request->role_name);
-        }
-
-        if ($request->filled('modul')) {
-            $query->where('modul', $request->modul);
-        }
-
-        if ($request->filled('jenis')) {
-            $query->where('jenis', $request->jenis);
-        }
-
-        if ($request->filled('tanggal_dari')) {
-            $query->whereDate('created_at', '>=', $request->tanggal_dari);
-        }
-
-        if ($request->filled('tanggal_sampai')) {
-            $query->whereDate('created_at', '<=', $request->tanggal_sampai);
-        }
-
-        if ($request->filled('q')) {
-            $q = $request->q;
-            $query->where(function ($query) use ($q) {
-                $query->whereHas('user', function ($query) use ($q) {
-                    $query->where('nama', 'like', "%{$q}%")
-                        ->orWhere('email', 'like', "%{$q}%");
-                })
-                    ->orWhereHas('pengajuan.user', function ($query) use ($q) {
-                        $query->where('nama', 'like', "%{$q}%")
-                            ->orWhere('nomor_induk', 'like', "%{$q}%");
-                    });
-            });
-        }
-
-        $riwayat = $query->paginate($request->integer('limit', 15));
+        $riwayat = $query->paginate($request->integer('limit', config('siyudis.per_page')));
 
         return response()->json([
             'status' => 'success',
@@ -65,48 +31,15 @@ class RiwayatPerubahanController extends Controller
 
     public function ringkasan(Request $request): JsonResponse
     {
-        $query = RiwayatPerubahan::query();
+        $jumlahPerJenis = RiwayatPerubahan::query()
+            ->filter($this->filterDari($request))
+            ->selectRaw('jenis, count(*) as total')
+            ->groupBy('jenis')
+            ->pluck('total', 'jenis');
 
-        if ($request->filled('role_name')) {
-            $query->where('role_name', $request->role_name);
-        }
-
-        if ($request->filled('modul')) {
-            $query->where('modul', $request->modul);
-        }
-
-        if ($request->filled('jenis')) {
-            $query->where('jenis', $request->jenis);
-        }
-
-        if ($request->filled('tanggal_dari')) {
-            $query->whereDate('created_at', '>=', $request->tanggal_dari);
-        }
-
-        if ($request->filled('tanggal_sampai')) {
-            $query->whereDate('created_at', '<=', $request->tanggal_sampai);
-        }
-
-        if ($request->filled('q')) {
-            $q = $request->q;
-            $query->where(function ($query) use ($q) {
-                $query->whereHas('user', function ($query) use ($q) {
-                    $query->where('nama', 'like', "%{$q}%")
-                        ->orWhere('email', 'like', "%{$q}%");
-                })
-                    ->orWhereHas('pengajuan.user', function ($query) use ($q) {
-                        $query->where('nama', 'like', "%{$q}%")
-                            ->orWhere('nomor_induk', 'like', "%{$q}%");
-                    });
-            });
-        }
-
-        $ringkasan = [
-            'pengajuan_revisi' => (clone $query)->where('jenis', 'pengajuan_revisi')->count(),
-            'dikembalikan' => (clone $query)->where('jenis', 'dikembalikan')->count(),
-            'perubahan_data' => (clone $query)->where('jenis', 'perubahan_data')->count(),
-            'pengesahan' => (clone $query)->where('jenis', 'pengesahan')->count(),
-        ];
+        $ringkasan = collect(['pengajuan_revisi', 'dikembalikan', 'perubahan_data', 'pengesahan'])
+            ->mapWithKeys(fn (string $jenis) => [$jenis => (int) $jumlahPerJenis->get($jenis, 0)])
+            ->all();
 
         return response()->json([
             'status' => 'success',
@@ -131,5 +64,13 @@ class RiwayatPerubahanController extends Controller
             'status' => 'success',
             'data' => $riwayat,
         ]);
+    }
+
+    /**
+     * @return array{role_name?: string|null, modul?: string|null, jenis?: string|null, tanggal_dari?: string|null, tanggal_sampai?: string|null, q?: string|null}
+     */
+    private function filterDari(Request $request): array
+    {
+        return $request->only(['role_name', 'modul', 'jenis', 'tanggal_dari', 'tanggal_sampai', 'q']);
     }
 }

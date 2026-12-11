@@ -26,7 +26,7 @@ class UpdateProfileRequest extends FormRequest
         $userId = $this->user()?->id;
 
         $avatarRules = $this->hasFile('avatar')
-            ? ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048']
+            ? ['nullable', 'image', 'mimes:'.implode(',', config('siyudis.upload.avatar.mimes')), 'max:'.config('siyudis.upload.avatar.max_kb')]
             : ['nullable', 'string', 'max:2048'];
 
         // Nama dan email berasal dari SSO dan read-only (GLB-03, N-04): tidak divalidasi sehingga diabaikan.

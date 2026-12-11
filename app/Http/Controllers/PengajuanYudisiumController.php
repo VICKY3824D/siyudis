@@ -172,35 +172,30 @@ class PengajuanYudisiumController extends Controller
         }
 
         $pengajuan->load(['user.programStudi']);
-        $nilaiLamaMap = $pengajuan->fieldValues->keyBy('form_field_id')->map(fn ($fv) => $fv->value);
 
         $this->validateFieldValues($pengajuan->yudisiumEvent, $request->array('field_values'), $request->user());
 
-        $perubahanField = [];
-        $jumlahPerubahan = 0;
+        $fieldValues = $this->normalisasiNilai($pengajuan->yudisiumEvent, $request->array('field_values'));
 
-        DB::transaction(function () use ($pengajuan, $request, $nilaiLamaMap, $sedangDiperbaiki, &$perubahanField, &$jumlahPerubahan) {
+        $perubahanField = $this->pencatat->bandingkan(
+            $pengajuan->fieldValues->mapWithKeys(fn (PengajuanFieldValue $fieldValue) => ["field_{$fieldValue->form_field_id}" => $fieldValue->value])->all(),
+            collect($fieldValues)->mapWithKeys(fn (array $fieldValue) => ["field_{$fieldValue['form_field_id']}" => $fieldValue['value'] ?? null])->all(),
+        );
+        $jumlahPerubahan = count($perubahanField);
+
+        DB::transaction(function () use ($pengajuan, $fieldValues, $sedangDiperbaiki) {
             // Setelah diperbaiki, pengajuan kembali ke antrean staf
             if ($sedangDiperbaiki) {
                 $pengajuan->update(['status' => PengajuanYudisium::STATUS_SUBMITTED]);
             }
 
-            foreach ($this->normalisasiNilai($pengajuan->yudisiumEvent, $request->array('field_values')) as $fieldValue) {
-                $formFieldId = $fieldValue['form_field_id'];
-                $nilaiBaru = $fieldValue['value'] ?? null;
-                $nilaiLama = $nilaiLamaMap->get($formFieldId);
-
-                if ($nilaiLama != $nilaiBaru) {
-                    $perubahanField["field_{$formFieldId}"] = ['lama' => $nilaiLama, 'baru' => $nilaiBaru];
-                    $jumlahPerubahan++;
-                }
-
+            foreach ($fieldValues as $fieldValue) {
                 PengajuanFieldValue::updateOrCreate(
                     [
                         'pengajuan_id' => $pengajuan->id,
-                        'form_field_id' => $formFieldId,
+                        'form_field_id' => $fieldValue['form_field_id'],
                     ],
-                    ['value' => $nilaiBaru]
+                    ['value' => $fieldValue['value'] ?? null]
                 );
             }
         });
@@ -254,11 +249,6 @@ class PengajuanYudisiumController extends Controller
     }
 
     /**
-     * Validasi field_values terhadap field wajib & tipe data pada form yang aktif.
-     *
-     * @param  array<int, array{form_field_id: int, value: mixed}>  $fieldValues
-     */
-    /**
      * Simpan nomor WA dalam format +62 (usulan T-19).
      *
      * @param  array<int, array{form_field_id: int, value?: string|null}>  $fieldValues
@@ -277,6 +267,11 @@ class PengajuanYudisiumController extends Controller
         }, $fieldValues);
     }
 
+    /**
+     * Validasi field_values terhadap field wajib & tipe data pada form yang aktif.
+     *
+     * @param  array<int, array{form_field_id: int, value: mixed}>  $fieldValues
+     */
     private function validateFieldValues(YudisiumEvent $event, array $fieldValues, User $user): void
     {
         $submitted = collect($fieldValues)->keyBy('form_field_id');

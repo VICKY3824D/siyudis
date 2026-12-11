@@ -19,7 +19,7 @@ class UploadController extends Controller
     public function store(Request $request): JsonResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'max:5120', 'mimes:pdf,jpg,jpeg,png'],
+            'file' => ['required', 'file', 'max:'.config('siyudis.upload.dokumen.max_kb'), 'mimes:'.implode(',', config('siyudis.upload.dokumen.mimes'))],
         ]);
 
         $path = DokumenPengajuan::simpan($request->file('file'), $request->user());
