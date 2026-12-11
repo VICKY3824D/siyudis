@@ -95,3 +95,12 @@ test('foto profil yang sudah diunggah tidak ditimpa foto google saat login', fun
 
     expect($user->fresh()->avatar)->toBe('http://localhost/storage/avatars/foto-sendiri.png');
 });
+
+test('kegagalan autentikasi google tidak membocorkan pesan error internal', function () {
+    Laravel\Socialite\Facades\Socialite::shouldReceive('driver->stateless->user')
+        ->andThrow(new RuntimeException('detail internal rahasia'));
+
+    $this->getJson('/api/auth/google/callback')
+        ->assertServerError()
+        ->assertJsonPath('message', 'Autentikasi Google gagal. Silakan coba login ulang.');
+});

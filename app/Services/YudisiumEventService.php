@@ -150,11 +150,7 @@ class YudisiumEventService
         })->get();
 
         if ($programStudi->count() !== count(self::KODE_PRODI)) {
-            $ditemukan = $programStudi->map(function (ProgramStudi $prodi) {
-                preg_match('/\(([A-Z]+)\)/', $prodi->nama_prodi, $matches);
-
-                return $matches[1] ?? '';
-            })->all();
+            $ditemukan = $programStudi->map(fn (ProgramStudi $prodi) => $prodi->kode)->all();
 
             throw new AksiDitolakException(
                 'Tidak dapat membuat periode: program studi tidak lengkap',

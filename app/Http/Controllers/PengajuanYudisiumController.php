@@ -207,7 +207,7 @@ class PengajuanYudisiumController extends Controller
 
         if ($jumlahPerubahan > 0) {
             $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
-            $namaProdi = $pengajuan->user->programStudi->kode ?? 'Unknown';
+            $namaProdi = $pengajuan->user->programStudi?->label() ?? 'Unknown';
 
             $this->pencatat->catat(
                 pelaku: $request->user(),

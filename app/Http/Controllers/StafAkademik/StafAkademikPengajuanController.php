@@ -196,7 +196,7 @@ class StafAkademikPengajuanController extends Controller
         }
 
         $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
-        $namaProdi = $pengajuan->user->programStudi->kode ?? 'Unknown';
+        $namaProdi = $pengajuan->user->programStudi?->label() ?? 'Unknown';
         $ringkasan = $jumlahPerubahan > 0
             ? "Memperbarui {$jumlahPerubahan} atribut kelulusan atas nama {$namaMahasiswa} ({$namaProdi})"
             : "Menginput data penilaian atas nama {$namaMahasiswa} ({$namaProdi})";
@@ -249,7 +249,7 @@ class StafAkademikPengajuanController extends Controller
         });
 
         $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
-        $namaProdi = $pengajuan->user->programStudi->kode ?? 'Unknown';
+        $namaProdi = $pengajuan->user->programStudi?->label() ?? 'Unknown';
 
         $this->pencatat->catat(
             pelaku: $request->user(),

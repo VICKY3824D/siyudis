@@ -177,7 +177,7 @@ class StafAkademikBeritaAcaraController extends Controller
         });
 
         $beritaAcara->load(['programStudi']);
-        $namaProdi = $beritaAcara->programStudi->nama ?? 'Unknown';
+        $namaProdi = $beritaAcara->programStudi?->label() ?? 'Unknown';
         $jumlahMahasiswa = count($validated['pengajuan_ids']);
 
         $this->pencatat->catat(
@@ -223,7 +223,7 @@ class StafAkademikBeritaAcaraController extends Controller
         $beritaAcara->update($nilaiBaru);
 
         if ($jumlahPerubahan > 0) {
-            $namaProdi = $beritaAcara->programStudi->nama ?? 'Unknown';
+            $namaProdi = $beritaAcara->programStudi?->label() ?? 'Unknown';
 
             $this->pencatat->catat(
                 pelaku: $request->user(),

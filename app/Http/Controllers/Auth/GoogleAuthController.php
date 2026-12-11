@@ -98,9 +98,11 @@ class GoogleAuthController extends Controller
             ]);
 
         } catch (Exception $e) {
+            report($e);
+
             return response()->json([
                 'status' => 'error',
-                'message' => 'Autentikasi Google gagal: '.$e->getMessage(),
+                'message' => 'Autentikasi Google gagal. Silakan coba login ulang.',
             ], 500);
         }
     }

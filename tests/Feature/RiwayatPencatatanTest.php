@@ -201,3 +201,32 @@ test('pembuatan dan perubahan periode dicatat di riwayat', function () {
     expect($detail->nilai_lama)->toBe('Yudisium Genap')
         ->and($detail->nilai_baru)->toBe('Yudisium Genap Revisi');
 });
+
+test('ringkasan riwayat input penilaian memuat kode prodi mahasiswa', function () {
+    $this->beritaAcara->pengajuan()->detach();
+    $this->pengajuan->update(['status' => 'submitted']);
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->putJson("/api/staf-akademik/pengajuan/{$this->pengajuan->id}/penilaian", [
+            'ipk' => 3.5,
+            'persen_nilai_d' => 0,
+            'sks_ditempuh' => 110,
+            'similarity_index' => 10,
+            'skor_bahasa_inggris' => 500,
+            'status_judul_pa' => 'disetujui',
+            'status_bebas_pelanggaran' => true,
+        ])
+        ->assertOk();
+
+    expect(RiwayatPerubahan::where('pengajuan_id', $this->pengajuan->id)->sole()->ringkasan)
+        ->toEndWith("atas nama {$this->mahasiswa->nama} (TRPL)");
+});
+
+test('ringkasan riwayat perubahan berita acara memuat kode prodi', function () {
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}", ['nomor_surat' => '99/BA/2026'])
+        ->assertOk();
+
+    expect(RiwayatPerubahan::where('berita_acara_id', $this->beritaAcara->id)->sole()->ringkasan)
+        ->toBe('Memperbarui 1 field berita acara TRPL');
+});
