@@ -18,15 +18,16 @@ test('form field seeder mengisi seluruh field referensi secara idempoten', funct
 
     $this->seed(FormFieldSeeder::class);
 
-    // 20 field umum + 4 field Sertifikat Kompetensi (per prodi) + 1 Surat Bebas Lab (khusus TRI) = 25 baris
+    // 19 field umum + 4 field Sertifikat Kompetensi (per prodi) + 1 Surat Bebas Lab (khusus TRI) = 24 baris
     expect(Form::count())->toBe(1)
         ->and(ProgramStudi::count())->toBe(4)
-        ->and(FormField::count())->toBe(25)
+        ->and(FormField::count())->toBe(24)
         ->and(FormField::count())->toBe($firstCount);
 
     expect(FormField::where('field_name', 'Tautan (Link) Video Presentasi Tugas Akhir')->value('data_type'))->toBe('link')
         ->and(FormField::where('field_name', 'Pas Photo')->value('data_type'))->toBe('image')
-        ->and(FormField::where('field_name', 'Transkrip Nilai D3')->value('is_required'))->toBeFalse();
+        ->and(FormField::where('field_name', 'Transkrip Nilai D3')->value('is_required'))->toBeFalse()
+        ->and(FormField::where('field_name', 'Tempat/Tanggal Lahir')->exists())->toBeFalse();
 });
 
 test('database seeder tidak menggandakan program studi walau dijalankan ulang', function () {
@@ -34,7 +35,7 @@ test('database seeder tidak menggandakan program studi walau dijalankan ulang', 
     $this->seed(DatabaseSeeder::class);
 
     expect(ProgramStudi::count())->toBe(4)
-        ->and(FormField::count())->toBe(25);
+        ->and(FormField::count())->toBe(24);
 });
 
 test('active form menampilkan aturan wajib prodi TRI dan opsional prodi lain dengan benar', function () {
@@ -68,7 +69,7 @@ test('active form menampilkan aturan wajib prodi TRI dan opsional prodi lain den
             ->json('data.fields')
     );
 
-    expect($triFields)->toHaveCount(22)
+    expect($triFields)->toHaveCount(21)
         ->and($triFields->firstWhere('field_name', 'Sertifikat Kompetensi')['is_required'])->toBeTrue()
         ->and($triFields->firstWhere('field_name', 'Surat Bebas Lab')['is_required'])->toBeTrue();
 
@@ -79,7 +80,7 @@ test('active form menampilkan aturan wajib prodi TRI dan opsional prodi lain den
             ->json('data.fields')
     );
 
-    expect($trplFields)->toHaveCount(21)
+    expect($trplFields)->toHaveCount(20)
         ->and($trplFields->firstWhere('field_name', 'Sertifikat Kompetensi')['is_required'])->toBeFalse()
         ->and($trplFields->firstWhere('field_name', 'Surat Bebas Lab'))->toBeNull();
 });
