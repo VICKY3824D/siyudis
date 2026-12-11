@@ -74,14 +74,6 @@ class FormFieldSeeder extends Seeder
             ],
             [
                 'program_studi_id' => null,
-                'field_name' => 'Tempat/Tanggal Lahir',
-                'field_desc' => 'Tempat dan tanggal lahir mahasiswa',
-                'data_type' => 'freetext',
-                'is_required' => true,
-                'order_position' => 4,
-            ],
-            [
-                'program_studi_id' => null,
                 'field_name' => 'Dosen Pembimbing',
                 'field_desc' => 'Nama lengkap dan gelar dosen pembimbing tugas akhir',
                 'data_type' => 'freetext',
