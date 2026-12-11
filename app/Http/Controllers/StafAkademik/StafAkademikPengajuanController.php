@@ -63,7 +63,7 @@ class StafAkademikPengajuanController extends Controller
             $query->whereDate('submitted_at', '<=', $request->tanggal_sampai);
         }
 
-        $pengajuan = $query->paginate($request->integer('limit', 15));
+        $pengajuan = $query->paginate($request->integer('limit', config('siyudis.per_page')));
 
         return response()->json([
             'status' => 'success',
@@ -159,8 +159,7 @@ class StafAkademikPengajuanController extends Controller
         }
 
         $pengajuan->load(['user.programStudi']);
-        $dataLama = $pengajuan->dataBeritaAcara;
-        $nilaiLama = $dataLama ? $dataLama->only(array_keys($request->validated())) : [];
+        $nilaiLama = $pengajuan->dataBeritaAcara?->only(array_keys($request->validated())) ?? [];
 
         $dataBeritaAcara = DB::transaction(function () use ($request, $pengajuan) {
             // Penilaian pertama memindahkan pengajuan dari submitted ke checking_akademik
@@ -175,20 +174,8 @@ class StafAkademikPengajuanController extends Controller
             );
         });
 
-        $nilaiBaru = $request->validated();
-        $perubahanField = [];
-        $jumlahPerubahan = 0;
-
-        foreach ($nilaiBaru as $field => $baru) {
-            $lama = $nilaiLama[$field] ?? null;
-            if ($lama != $baru) {
-                $perubahanField[$field] = [
-                    'lama' => is_array($lama) ? json_encode($lama) : $lama,
-                    'baru' => is_array($baru) ? json_encode($baru) : $baru,
-                ];
-                $jumlahPerubahan++;
-            }
-        }
+        $perubahanField = $this->pencatat->bandingkan($nilaiLama, $request->validated());
+        $jumlahPerubahan = count($perubahanField);
 
         // Mahasiswa yang datanya diubah harus konfirmasi ulang di draft BA (K-36, usulan T-13)
         if ($jumlahPerubahan > 0) {

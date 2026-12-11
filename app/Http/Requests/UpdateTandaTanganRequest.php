@@ -14,7 +14,7 @@ class UpdateTandaTanganRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'file' => ['required', 'file', 'max:5120', 'mimes:jpg,jpeg,png'],
+            'file' => ['required', 'file', 'max:'.config('siyudis.upload.tanda_tangan.max_kb'), 'mimes:'.implode(',', config('siyudis.upload.tanda_tangan.mimes'))],
         ];
     }
 }

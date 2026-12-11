@@ -34,7 +34,7 @@ class StafAkademikBeritaAcaraController extends Controller
             ->when($request->filled('program_studi_id'), fn ($query) => $query->where('program_studi_id', $request->integer('program_studi_id')))
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
             ->latest('id')
-            ->paginate($request->integer('limit', 15));
+            ->paginate($request->integer('limit', config('siyudis.per_page')));
 
         return BeritaAcaraStafResource::collection($beritaAcara)
             ->additional(['status' => 'success'])
@@ -209,16 +209,8 @@ class StafAkademikBeritaAcaraController extends Controller
         $nilaiLama = $beritaAcara->only(['nomor_surat', 'tanggal_surat', 'periode']);
         $nilaiBaru = $request->validated();
 
-        $perubahanField = [];
-        $jumlahPerubahan = 0;
-
-        foreach ($nilaiBaru as $field => $baru) {
-            $lama = $nilaiLama[$field] ?? null;
-            if ($lama != $baru) {
-                $perubahanField[$field] = ['lama' => $lama, 'baru' => $baru];
-                $jumlahPerubahan++;
-            }
-        }
+        $perubahanField = $this->pencatat->bandingkan($nilaiLama, $nilaiBaru);
+        $jumlahPerubahan = count($perubahanField);
 
         $beritaAcara->update($nilaiBaru);
 

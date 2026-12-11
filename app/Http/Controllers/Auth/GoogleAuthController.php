@@ -8,6 +8,7 @@ use App\Models\User;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 
 class GoogleAuthController extends Controller
@@ -39,10 +40,12 @@ class GoogleAuthController extends Controller
             $email = $googleUser->getEmail();
 
             // Validasi Domain Email UGM
-            if (! str_ends_with($email, '@ugm.ac.id') && ! str_ends_with($email, '@mail.ugm.ac.id')) {
+            $domainDiizinkan = config('siyudis.email_domains');
+
+            if (! in_array(Str::after($email, '@'), $domainDiizinkan, true)) {
                 return response()->json([
                     'status' => 'error',
-                    'message' => 'Login gagal. Wajib menggunakan akun email resmi UGM (@ugm.ac.id / @mail.ugm.ac.id).',
+                    'message' => 'Login gagal. Wajib menggunakan akun email resmi UGM (@'.implode(' / @', $domainDiizinkan).').',
                 ], 403);
             }
 

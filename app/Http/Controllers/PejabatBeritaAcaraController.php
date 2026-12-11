@@ -46,7 +46,7 @@ abstract class PejabatBeritaAcaraController extends Controller
         return response()->json([
             'status' => 'success',
             'tanda_tangan_tersedia' => $this->punyaTandaTangan($request->user()),
-            'data' => $query->latest()->paginate($request->integer('limit', 15)),
+            'data' => $query->latest()->paginate($request->integer('limit', config('siyudis.per_page'))),
         ]);
     }
 
@@ -92,7 +92,7 @@ abstract class PejabatBeritaAcaraController extends Controller
                     ->orWhere('nomor_induk', 'like', "%{$keyword}%")));
             })
             ->orderBy('pengajuan_yudisium.id')
-            ->paginate($request->integer('limit', 15));
+            ->paginate($request->integer('limit', config('siyudis.per_page')));
 
         return MahasiswaBeritaAcaraResource::collection($mahasiswa)
             ->additional(['status' => 'success'])
