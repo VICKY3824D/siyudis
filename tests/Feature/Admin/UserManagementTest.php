@@ -51,6 +51,18 @@ test('daftar pengguna bisa difilter role, status aktif, dan dicari lewat NIM', f
         ->assertJsonPath('data.0.is_active', false);
 });
 
+test('parameter limit daftar pengguna dibatasi max_per_page', function () {
+    config(['siyudis.max_per_page' => 2]);
+    buatUser('staf_akademik');
+    buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->getJson('/api/admin/users?limit=100000')
+        ->assertOk()
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('meta.per_page', 2);
+});
+
 // --- SA-02: jabatan unik ---
 
 test('kaprodi kedua untuk prodi yang sama ditolak 422', function () {
@@ -137,6 +149,35 @@ test('perubahan role non jabatan tetap bisa selama periode berjalan', function (
     $this->actingAs($this->admin, 'sanctum')
         ->putJson("/api/admin/users/{$user->id}", ['role_id' => $this->roles['staf_akademik']->id])
         ->assertOk();
+});
+
+test('user tidak bisa diubah menjadi mahasiswa lewat edit pengguna', function () {
+    $user = buatUser('staf_akademik');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$user->id}", ['role_id' => $this->roles['mahasiswa']->id])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['role_id']);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$user->id}", ['role_ids' => [$this->roles['mahasiswa']->id]])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['role_ids.0']);
+
+    expect($user->fresh()->role_id)->toBe($this->roles['staf_akademik']->id);
+});
+
+test('mahasiswa tetap bisa diedit dengan role mahasiswa yang sama', function () {
+    $mahasiswa = buatUser('mahasiswa');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$mahasiswa->id}", [
+            'role_id' => $this->roles['mahasiswa']->id,
+            'program_studi_id' => $this->prodiA->id,
+        ])
+        ->assertOk();
+
+    expect($mahasiswa->fresh()->program_studi_id)->toBe($this->prodiA->id);
 });
 
 // --- SA-02/SA-03: super admin terakhir (K-32) ---

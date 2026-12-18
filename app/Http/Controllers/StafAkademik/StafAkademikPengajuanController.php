@@ -63,7 +63,7 @@ class StafAkademikPengajuanController extends Controller
             $query->whereDate('submitted_at', '<=', $request->tanggal_sampai);
         }
 
-        $pengajuan = $query->paginate($request->integer('limit', config('siyudis.per_page')));
+        $pengajuan = $query->paginate($this->perPage($request));
 
         return response()->json([
             'status' => 'success',

@@ -47,10 +47,14 @@ return [
     | Paginasi
     |--------------------------------------------------------------------------
     |
-    | Jumlah baris per halaman bila request tidak mengirim parameter `limit`.
+    | `per_page` dipakai bila request tidak mengirim parameter `limit`.
+    | `max_per_page` adalah batas atas `limit`; frontend saat ini meminta
+    | hingga 500 baris (riwayat perubahan) sekaligus.
     |
     */
 
     'per_page' => 15,
+
+    'max_per_page' => 500,
 
 ];

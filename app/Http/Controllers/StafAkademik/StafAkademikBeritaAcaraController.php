@@ -34,7 +34,7 @@ class StafAkademikBeritaAcaraController extends Controller
             ->when($request->filled('program_studi_id'), fn ($query) => $query->where('program_studi_id', $request->integer('program_studi_id')))
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
             ->latest('id')
-            ->paginate($request->integer('limit', config('siyudis.per_page')));
+            ->paginate($this->perPage($request));
 
         return BeritaAcaraStafResource::collection($beritaAcara)
             ->additional(['status' => 'success'])
