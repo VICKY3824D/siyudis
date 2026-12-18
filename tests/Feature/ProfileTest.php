@@ -75,7 +75,7 @@ test('authenticated user can view profile via /api/profile and /api/me', functio
         ]);
 });
 
-test('user can update nomor_induk and program_studi_id via PUT /api/profile while nama stays read-only', function () {
+test('user can update nomor_induk and program_studi_id together with nama via PUT /api/profile', function () {
     Sanctum::actingAs($this->user);
 
     $payload = [
@@ -91,7 +91,7 @@ test('user can update nomor_induk and program_studi_id via PUT /api/profile whil
             'status' => 'success',
             'message' => 'Profil berhasil diperbarui',
             'data' => [
-                'nama' => 'Budi Santoso',
+                'nama' => 'Budi Santoso Updated',
                 'nomor_induk' => '21/654321/TK/00002',
                 'program_studi_id' => $this->prodi2->id,
             ],
@@ -99,7 +99,7 @@ test('user can update nomor_induk and program_studi_id via PUT /api/profile whil
 
     $this->assertDatabaseHas('users', [
         'id' => $this->user->id,
-        'nama' => 'Budi Santoso',
+        'nama' => 'Budi Santoso Updated',
         'nomor_induk' => '21/654321/TK/00002',
         'program_studi_id' => $this->prodi2->id,
     ]);
@@ -165,27 +165,24 @@ test('user cannot assign non-existent program_studi_id', function () {
         ->assertJsonValidationErrors(['program_studi_id']);
 });
 
-test('user can update avatar with URL string', function () {
+test('avatar cannot be set to an arbitrary URL string', function () {
     Sanctum::actingAs($this->user);
 
-    $avatarUrl = 'https://lh3.googleusercontent.com/a/custom-avatar-url';
+    $this->putJson('/api/profile', [
+        'avatar' => 'https://tracker.example.com/pixel.gif',
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['avatar']);
 
-    $response = $this->putJson('/api/profile', [
-        'avatar' => $avatarUrl,
-    ]);
+    expect($this->user->fresh()->avatar)->not->toBe('https://tracker.example.com/pixel.gif');
+});
 
-    $response->assertOk()
-        ->assertJson([
-            'status' => 'success',
-            'data' => [
-                'avatar' => $avatarUrl,
-            ],
-        ]);
+test('avatar can be removed by sending null', function () {
+    $this->user->update(['avatar' => 'https://lh3.googleusercontent.com/a/google-avatar']);
+    Sanctum::actingAs($this->user);
 
-    $this->assertDatabaseHas('users', [
-        'id' => $this->user->id,
-        'avatar' => $avatarUrl,
-    ]);
+    $this->putJson('/api/profile', ['avatar' => null])->assertOk();
+
+    expect($this->user->fresh()->avatar)->toBeNull();
 });
 
 test('user can upload avatar image file', function () {
@@ -229,19 +226,36 @@ test('kaprodi cannot change own program_studi_id via profile update endpoint', f
     ]);
 });
 
-test('nama dan email dari SSO tidak bisa diubah lewat profil (N-04)', function () {
+test('nama bisa diubah lewat profil tapi email dari SSO tetap read-only (N-04)', function () {
     Sanctum::actingAs($this->user);
 
     $this->putJson('/api/profile', [
-        'nama' => 'Nama Palsu',
+        'nama' => 'Budi Santoso Putra',
         'email' => 'palsu@mail.ugm.ac.id',
-    ])->assertOk();
+    ])->assertOk()
+        ->assertJsonPath('data.nama', 'Budi Santoso Putra');
 
     $this->assertDatabaseHas('users', [
         'id' => $this->user->id,
-        'nama' => 'Budi Santoso',
+        'nama' => 'Budi Santoso Putra',
         'email' => 'budi@mail.ugm.ac.id',
     ]);
+});
+
+test('nama bisa dikirim dengan key name seperti halaman profil approver', function () {
+    Sanctum::actingAs($this->user);
+
+    $this->putJson('/api/profile', ['name' => 'Budi S.'])->assertOk();
+
+    expect($this->user->fresh()->nama)->toBe('Budi S.');
+});
+
+test('nama tidak boleh dikosongkan lewat profil', function () {
+    Sanctum::actingAs($this->user);
+
+    $this->putJson('/api/profile', ['nama' => ''])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['nama']);
 });
 
 test('prodi mahasiswa terkunci setelah punya pengajuan', function () {

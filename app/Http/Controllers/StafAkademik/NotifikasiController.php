@@ -24,7 +24,7 @@ class NotifikasiController extends Controller
             ->when($request->filled('kanal'), fn ($query) => $query->where('kanal', $request->string('kanal')))
             ->when($request->filled('pengajuan_id'), fn ($query) => $query->where('pengajuan_id', $request->integer('pengajuan_id')))
             ->latest('id')
-            ->paginate($request->integer('limit', config('siyudis.per_page')));
+            ->paginate($this->perPage($request));
 
         return response()->json([
             'status' => 'success',

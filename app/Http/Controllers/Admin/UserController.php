@@ -38,7 +38,7 @@ class UserController extends Controller
                 });
             })
             ->orderBy('nama')
-            ->paginate($request->integer('limit', config('siyudis.per_page')));
+            ->paginate($this->perPage($request));
 
         return UserResource::collection($users);
     }

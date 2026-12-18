@@ -17,6 +17,16 @@ class UpdateProfileRequest extends FormRequest
     }
 
     /**
+     * Halaman profil approver di frontend mengirim `name`, form mahasiswa mengirim `nama`.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (! $this->has('nama') && $this->has('name')) {
+            $this->merge(['nama' => $this->input('name')]);
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, array<int, mixed>>
@@ -27,10 +37,11 @@ class UpdateProfileRequest extends FormRequest
 
         $avatarRules = $this->hasFile('avatar')
             ? ['nullable', 'image', 'mimes:'.implode(',', config('siyudis.upload.avatar.mimes')), 'max:'.config('siyudis.upload.avatar.max_kb')]
-            : ['nullable', 'string', 'max:2048'];
+            : ['nullable', 'prohibited'];
 
-        // Nama dan email berasal dari SSO dan read-only (GLB-03, N-04): tidak divalidasi sehingga diabaikan.
+        // Email berasal dari SSO dan read-only (GLB-03, N-04): tidak divalidasi sehingga diabaikan.
         return [
+            'nama' => ['sometimes', 'required', 'string', 'max:255'],
             'nomor_induk' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('users', 'nomor_induk')->ignore($userId)],
             'program_studi_id' => ['sometimes', 'nullable', 'integer', Rule::exists('program_studi', 'id')],
             'avatar' => $avatarRules,

@@ -21,7 +21,7 @@ class RiwayatPerubahanController extends Controller
             'yudisiumEvent:id,nama_event,periode',
         ])->filter($this->filterDari($request))->latest();
 
-        $riwayat = $query->paginate($request->integer('limit', config('siyudis.per_page')));
+        $riwayat = $query->paginate($this->perPage($request));
 
         return response()->json([
             'status' => 'success',
