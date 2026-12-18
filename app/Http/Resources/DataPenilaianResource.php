@@ -27,7 +27,6 @@ class DataPenilaianResource extends JsonResource
             'penerbit_sertifikat_kompetensi' => $this->penerbit_sertifikat_kompetensi,
             'sertifikat_kegiatan' => $this->sertifikat_kegiatan ?? [],
             'status_kode_etik' => $this->status_kode_etik,
-            'is_skorsing' => (bool) $this->is_skorsing,
             'atribut_lengkap' => $this->isLengkap(),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

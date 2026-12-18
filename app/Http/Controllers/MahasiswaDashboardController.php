@@ -22,7 +22,10 @@ class MahasiswaDashboardController extends Controller
         $pengajuan = PengajuanYudisium::where('user_id', $request->user()->id)->latest('id')->first();
         $beritaAcara = $pengajuan?->beritaAcaraTerakhir();
 
-        $sudahMengajukanDiPeriodeIni = $periode !== null && $pengajuan?->yudisium_event_id === $periode->id;
+        $bisaMengajukan = $periode !== null
+            && $periode->isSedangBerlangsung()
+            && ($pengajuan === null || $pengajuan->bolehDaftarUlangDi($periode));
+        $skorsing = $pengajuan?->status === PengajuanYudisium::STATUS_SKORSING ? $pengajuan->skorsingTerakhir : null;
 
         return response()->json([
             'status' => 'success',
@@ -33,7 +36,12 @@ class MahasiswaDashboardController extends Controller
                 ] : null,
                 'pengajuan' => $pengajuan?->only(['id', 'status', 'submitted_at', 'catatan_pengembalian']),
                 'berita_acara' => $beritaAcara?->only(['id', 'status', 'terbit_at']),
-                'bisa_mengajukan' => $pengajuan === null && (bool) $periode?->isSedangBerlangsung() && ! $sudahMengajukanDiPeriodeIni,
+                'bisa_mengajukan' => $bisaMengajukan,
+                'skorsing' => $skorsing ? [
+                    'tanggal_berakhir' => $skorsing->tanggal_berakhir->toDateString(),
+                    'alasan' => $skorsing->alasan,
+                    'sudah_berakhir' => $skorsing->sudahBerakhir(),
+                ] : null,
                 'tracker' => $pengajuan ? $this->tracker->untuk($pengajuan) : null,
             ],
         ]);

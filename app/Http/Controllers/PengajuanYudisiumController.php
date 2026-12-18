@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\AksiDitolakException;
 use App\Http\Requests\StorePengajuanYudisiumRequest;
 use App\Http\Requests\UpdatePengajuanYudisiumRequest;
 use App\Models\FormField;
@@ -61,24 +62,19 @@ class PengajuanYudisiumController extends Controller
     }
 
     /**
-     * Submit form pengajuan yudisium. Hanya bisa dilakukan 1x seumur mahasiswa
-     * (tidak ada submit ulang dari nol, lihat User::pengajuanYudisium).
+     * Submit form pengajuan yudisium. Mahasiswa hanya punya satu pengajuan, kecuali yang diskors:
+     * setelah masa skorsing selesai, dia mendaftar ulang dari awal di periode lain (MHS-12).
      */
     public function store(StorePengajuanYudisiumRequest $request): JsonResponse
     {
         $user = $request->user();
 
-        if (PengajuanYudisium::where('user_id', $user->id)->exists()) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Anda sudah pernah submit pengajuan yudisium',
-            ], 409);
-        }
-
         $event = YudisiumEvent::with(['form.fields' => function ($query) use ($user, $request) {
             $query->berlakuUntuk($user->program_studi_id, $user->angkatan(), $request->boolean('alih_program'));
         }])
             ->findOrFail($request->integer('yudisium_event_id'));
+
+        $this->pastikanBolehMendaftar($user, $event);
 
         if (! $event->isSedangBerlangsung()) {
             throw ValidationException::withMessages([
@@ -91,7 +87,7 @@ class PengajuanYudisiumController extends Controller
         try {
             $pengajuan = $this->simpanPengajuanBaru($user, $event, $this->normalisasiNilai($event, $request->array('field_values')));
         } catch (UniqueConstraintViolationException) {
-            // Submit bersamaan dari akun yang sama: user_id unik di pengajuan_yudisium (MHS-04)
+            // Submit bersamaan dari akun yang sama: user_id + periode unik di pengajuan_yudisium (MHS-04)
             return response()->json([
                 'status' => 'error',
                 'message' => 'Anda sudah pernah submit pengajuan yudisium',
@@ -108,12 +104,36 @@ class PengajuanYudisiumController extends Controller
         ], 201);
     }
 
+    private function pastikanBolehMendaftar(User $user, YudisiumEvent $event): void
+    {
+        $pengajuanTerakhir = PengajuanYudisium::with('skorsingTerakhir')
+            ->where('user_id', $user->id)
+            ->latest('id')
+            ->first();
+
+        if ($pengajuanTerakhir === null || $pengajuanTerakhir->bolehDaftarUlangDi($event)) {
+            return;
+        }
+
+        $skorsing = $pengajuanTerakhir->status === PengajuanYudisium::STATUS_SKORSING ? $pengajuanTerakhir->skorsingTerakhir : null;
+
+        throw new AksiDitolakException(match (true) {
+            $skorsing !== null && ! $skorsing->sudahBerakhir() => 'Kamu masih dalam masa skorsing sampai '.$skorsing->tanggalBerakhirTeks().'.',
+            $skorsing !== null => 'Daftar ulang setelah skorsing hanya bisa di periode berikutnya.',
+            default => 'Anda sudah pernah submit pengajuan yudisium',
+        });
+    }
+
     /**
      * @param  array<int, array{form_field_id: int, value?: string|null}>  $fieldValues
      */
     private function simpanPengajuanBaru(User $user, YudisiumEvent $event, array $fieldValues): PengajuanYudisium
     {
         return DB::transaction(function () use ($user, $event, $fieldValues) {
+            // Kunci baris user supaya dua submit bersamaan tidak sama-sama lolos pengecekan
+            User::query()->whereKey($user->id)->lockForUpdate()->first();
+            $this->pastikanBolehMendaftar($user, $event);
+
             $pengajuan = PengajuanYudisium::create([
                 'user_id' => $user->id,
                 'yudisium_event_id' => $event->id,
@@ -145,6 +165,7 @@ class PengajuanYudisiumController extends Controller
             $query->berlakuUntuk($request->user()->program_studi_id, $request->user()->angkatan(), $request->boolean('alih_program'));
         }, 'fieldValues'])
             ->where('user_id', $request->user()->id)
+            ->latest('id')
             ->first();
 
         if (! $pengajuan) {

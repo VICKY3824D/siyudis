@@ -55,7 +55,6 @@ function penilaianLengkap(array $override = []): array
         ],
         'status_kode_etik' => 'Tidak ada pelanggaran',
         'status_bebas_pelanggaran' => true,
-        'is_skorsing' => false,
         ...$override,
     ];
 }

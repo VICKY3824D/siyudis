@@ -33,6 +33,11 @@ class PengajuanYudisium extends Model
     public const STATUS_DIKEMBALIKAN = 'dikembalikan';
 
     /**
+     * Dikeluarkan dari draft BA karena skorsing (STF-19); mahasiswa mendaftar ulang di periode berikutnya.
+     */
+    public const STATUS_SKORSING = 'skorsing';
+
+    /**
      * Status yang datanya masih boleh diedit langsung oleh staf (STF-06).
      *
      * @var list<string>
@@ -85,6 +90,27 @@ class PengajuanYudisium extends Model
     public function beritaAcaraTerakhir(): ?BeritaAcara
     {
         return $this->beritaAcara()->latest('berita_acara.id')->first();
+    }
+
+    public function skorsing(): HasMany
+    {
+        return $this->hasMany(Skorsing::class, 'pengajuan_id');
+    }
+
+    public function skorsingTerakhir(): HasOne
+    {
+        return $this->hasOne(Skorsing::class, 'pengajuan_id')->latestOfMany();
+    }
+
+    /**
+     * Pengajuan skorsing yang masa skorsingnya sudah selesai boleh diganti pendaftaran baru
+     * di periode lain (MHS-12). Pendaftaran baru diisi dari awal.
+     */
+    public function bolehDaftarUlangDi(YudisiumEvent $event): bool
+    {
+        return $this->status === self::STATUS_SKORSING
+            && $this->yudisium_event_id !== $event->id
+            && (bool) $this->skorsingTerakhir?->sudahBerakhir();
     }
 
     public function notificationLogs(): HasMany
