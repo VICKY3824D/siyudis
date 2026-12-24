@@ -264,9 +264,29 @@ class PengajuanYudisiumController extends Controller
             'status' => 'success',
             'data' => [
                 ...$pengajuan->toArray(),
+                ...$this->infoSkorsing($pengajuan),
                 'tracker' => $this->tracker->untuk($pengajuan),
             ],
         ]);
+    }
+
+    /**
+     * Field skorsing dalam format yang dibaca FE (getSuspensionInfo). Akun tetap aktif, jadi FE
+     * mengenali skorsing dari is_skorsing.
+     *
+     * @return array{is_skorsing: bool, skorsing_selesai_at: string|null, durasi_skorsing: string|null, alasan_skorsing: string|null}
+     */
+    private function infoSkorsing(PengajuanYudisium $pengajuan): array
+    {
+        $skorsing = $pengajuan->status === PengajuanYudisium::STATUS_SKORSING ? $pengajuan->skorsingTerakhir : null;
+        $berjalan = $skorsing !== null && ! $skorsing->sudahBerakhir();
+
+        return [
+            'is_skorsing' => $berjalan,
+            'skorsing_selesai_at' => $berjalan ? $skorsing->tanggal_berakhir->toDateString() : null,
+            'durasi_skorsing' => $berjalan ? "{$skorsing->durasi} {$skorsing->satuan}" : null,
+            'alasan_skorsing' => $berjalan ? $skorsing->alasan : null,
+        ];
     }
 
     /**

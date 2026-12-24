@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\FormController;
 use App\Http\Controllers\Admin\FormFieldController;
 use App\Http\Controllers\Admin\RiwayatPerubahanController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\SkorsingController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Admin\YudisiumEventController;
 use App\Http\Controllers\Auth\GoogleAuthController;
@@ -147,6 +148,11 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Admin Routes
+    // Skorsing dari popout super admin; staf akademik juga boleh mengakses (alur FE)
+    Route::prefix('admin')->middleware('role:staf_akademik,super_admin')->group(function () {
+        Route::apiResource('skorsing', SkorsingController::class)->except(['show']);
+    });
+
     Route::prefix('admin')->middleware('role:super_admin')->group(function () {
         // Berita Acara Template
         Route::get('/program-studi/{prodi}/berita-acara-template', [BeritaAcaraTemplateController::class, 'show']);
