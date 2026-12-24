@@ -45,7 +45,7 @@
         }
         .signature-box {
             display: table-cell;
-            width: 33%;
+            width: 50%;
             text-align: center;
             vertical-align: top;
             padding: 10px;
@@ -54,6 +54,12 @@
             max-width: 150px;
             max-height: 80px;
             margin: 10px 0;
+        }
+        .signature-mengetahui {
+            margin-top: 20px;
+        }
+        .signature-mengetahui .signature-box {
+            width: 100%;
         }
         .signature-name {
             margin-top: 10px;
@@ -83,14 +89,17 @@
             <div class="signature-name">{{nama_kaprodi}}</div>
         </div>
         <div class="signature-box">
-            <p>Manager IT</p>
-            {{ttd_manit}}
-            <div class="signature-name">{{nama_manit}}</div>
-        </div>
-        <div class="signature-box">
             <p>Kepala Departemen</p>
             {{ttd_kadep}}
             <div class="signature-name">{{nama_kadep}}</div>
+        </div>
+    </div>
+
+    <div class="signature-section signature-mengetahui">
+        <div class="signature-box">
+            <p>Mengetahui,<br>Ketua Rapat Pleno Yudisium</p>
+            {{ttd_manit}}
+            <div class="signature-name">{{nama_manit}}</div>
         </div>
     </div>
 </body>
