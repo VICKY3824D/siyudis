@@ -8,11 +8,13 @@ use App\Http\Requests\UpdateBeritaAcaraRequest;
 use App\Http\Resources\BeritaAcaraStafResource;
 use App\Models\BeritaAcara;
 use App\Models\BeritaAcaraApproval;
+use App\Models\User;
 use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
 use App\Services\SkorsingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class StafAkademikBeritaAcaraController extends Controller
 {
@@ -114,10 +116,18 @@ class StafAkademikBeritaAcaraController extends Controller
 
     /**
      * Kirim BA ke Kaprodi setelah semua atribut lengkap dan semua mahasiswa konfirmasi (STF-16, usulan T-13).
+     * Nomor, tanggal, dan periode boleh ikut dikirim: disimpan dan diajukan sekaligus, dan
+     * kalau pengajuan ditolak, perubahan konfigurasi ikut dibatalkan.
      */
-    public function ajukan(Request $request, BeritaAcara $beritaAcara): JsonResponse
+    public function ajukan(UpdateBeritaAcaraRequest $request, BeritaAcara $beritaAcara): JsonResponse
     {
-        $this->konfirmasi->ajukanKeKaprodi($request->user(), $beritaAcara);
+        DB::transaction(function () use ($request, $beritaAcara) {
+            if ($request->validated() !== [] && in_array($beritaAcara->status, BeritaAcara::STATUS_BISA_DIUBAH, true)) {
+                $this->simpanKonfigurasi($request->user(), $beritaAcara, $request->validated());
+            }
+
+            $this->konfirmasi->ajukanKeKaprodi($request->user(), $beritaAcara);
+        });
 
         return $this->show($beritaAcara->refresh());
     }
@@ -139,33 +149,42 @@ class StafAkademikBeritaAcaraController extends Controller
             ], 409);
         }
 
-        $beritaAcara->load(['programStudi']);
-        $nilaiLama = $beritaAcara->only(['nomor_surat', 'tanggal_surat', 'periode']);
-        $nilaiBaru = $request->validated();
-
-        $perubahanField = $this->pencatat->bandingkan($nilaiLama, $nilaiBaru);
-        $jumlahPerubahan = count($perubahanField);
-
-        $beritaAcara->update($nilaiBaru);
-
-        if ($jumlahPerubahan > 0) {
-            $namaProdi = $beritaAcara->programStudi?->label() ?? 'Unknown';
-
-            $this->pencatat->catat(
-                pelaku: $request->user(),
-                modul: 'berita_acara',
-                jenis: 'perubahan_data',
-                objek: $beritaAcara,
-                ringkasan: "Memperbarui {$jumlahPerubahan} field berita acara {$namaProdi}",
-                perubahanField: $perubahanField
-            );
-        }
+        $this->simpanKonfigurasi($request->user(), $beritaAcara, $request->validated());
 
         return response()->json([
             'status' => 'success',
             'message' => 'Data berita acara berhasil diperbarui',
             'data' => $beritaAcara->fresh(['yudisiumEvent', 'programStudi']),
         ]);
+    }
+
+    /**
+     * Simpan nomor, tanggal, dan periode BA, lalu catat field yang berubah di riwayat.
+     *
+     * @param  array{nomor_surat?: ?string, tanggal_surat?: ?string, periode?: ?string}  $nilaiBaru
+     */
+    private function simpanKonfigurasi(User $pelaku, BeritaAcara $beritaAcara, array $nilaiBaru): void
+    {
+        $beritaAcara->load(['programStudi']);
+        $perubahanField = $this->pencatat->bandingkan($beritaAcara->only(['nomor_surat', 'tanggal_surat', 'periode']), $nilaiBaru);
+
+        $beritaAcara->update($nilaiBaru);
+
+        if ($perubahanField === []) {
+            return;
+        }
+
+        $jumlahPerubahan = count($perubahanField);
+        $namaProdi = $beritaAcara->programStudi?->label() ?? 'Unknown';
+
+        $this->pencatat->catat(
+            pelaku: $pelaku,
+            modul: 'berita_acara',
+            jenis: 'perubahan_data',
+            objek: $beritaAcara,
+            ringkasan: "Memperbarui {$jumlahPerubahan} field berita acara {$namaProdi}",
+            perubahanField: $perubahanField
+        );
     }
 
     /**
