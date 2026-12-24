@@ -4,13 +4,12 @@ namespace App\Http\Controllers\StafAkademik;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StafAkademik\SkorsingBeritaAcaraRequest;
-use App\Http\Requests\StoreBeritaAcaraRequest;
 use App\Http\Requests\UpdateBeritaAcaraRequest;
 use App\Http\Resources\BeritaAcaraStafResource;
 use App\Models\BeritaAcara;
 use App\Models\BeritaAcaraApproval;
 use App\Models\PengajuanYudisium;
-use App\Models\YudisiumEvent;
+use App\Models\User;
 use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
 use App\Services\SkorsingService;
@@ -88,11 +87,53 @@ class StafAkademikBeritaAcaraController extends Controller
     /**
      * Kirim draft BA ke semua mahasiswa di dalamnya untuk dikonfirmasi (STF-15, usulan T-13).
      */
+    /**
+     * Kirim draft ke semua mahasiswa di BA, atau ke satu mahasiswa kalau pengajuan_id dikirim (alur FE).
+     */
     public function kirimDraft(Request $request, BeritaAcara $beritaAcara): JsonResponse
     {
-        $this->konfirmasi->kirimDraft($request->user(), $beritaAcara);
+        $request->validate(['pengajuan_id' => ['nullable', 'integer', 'exists:pengajuan_yudisium,id']]);
+
+        if ($request->filled('pengajuan_id')) {
+            DB::transaction(fn () => $this->konfirmasi->kirimDraftMahasiswa(
+                $request->user(),
+                $beritaAcara,
+                PengajuanYudisium::findOrFail($request->integer('pengajuan_id')),
+            ));
+        } else {
+            $this->konfirmasi->kirimDraft($request->user(), $beritaAcara);
+        }
 
         return $this->show($beritaAcara->refresh());
+    }
+
+    /**
+     * Ajukan BA draft prodi dan periode ke Kaprodi saat FE belum mengetahui ID BA-nya. Syaratnya
+     * sama dengan ajukan biasa; pengajuan_ids dari FE tidak dipakai karena isi BA dari server.
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $request->validate([
+            'yudisium_event_id' => ['required', 'integer', 'exists:yudisium_events,id'],
+            'program_studi_id' => ['required', 'integer', 'exists:program_studi,id'],
+        ]);
+
+        $beritaAcara = BeritaAcara::query()
+            ->where('yudisium_event_id', $request->integer('yudisium_event_id'))
+            ->where('program_studi_id', $request->integer('program_studi_id'))
+            ->whereIn('status', BeritaAcara::STATUS_BISA_DIUBAH)
+            ->first();
+
+        if (! $beritaAcara) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Berita acara draft untuk prodi dan periode ini tidak ditemukan.',
+            ], 404);
+        }
+
+        $this->konfirmasi->ajukanKeKaprodi($request->user(), $beritaAcara);
+
+        return $this->show($beritaAcara->refresh())->setStatusCode(201);
     }
 
     /**
@@ -118,106 +159,25 @@ class StafAkademikBeritaAcaraController extends Controller
 
     /**
      * Kirim BA ke Kaprodi setelah semua atribut lengkap dan semua mahasiswa konfirmasi (STF-16, usulan T-13).
+     * Nomor, tanggal, dan periode boleh ikut dikirim: disimpan dan diajukan sekaligus, dan
+     * kalau pengajuan ditolak, perubahan konfigurasi ikut dibatalkan.
      */
-    public function ajukan(Request $request, BeritaAcara $beritaAcara): JsonResponse
+    public function ajukan(UpdateBeritaAcaraRequest $request, BeritaAcara $beritaAcara): JsonResponse
     {
-        $this->konfirmasi->ajukanKeKaprodi($request->user(), $beritaAcara);
+        DB::transaction(function () use ($request, $beritaAcara) {
+            if ($request->validated() !== [] && in_array($beritaAcara->status, BeritaAcara::STATUS_BISA_DIUBAH, true)) {
+                $this->simpanKonfigurasi($request->user(), $beritaAcara, $request->validated());
+            }
+
+            $this->konfirmasi->ajukanKeKaprodi($request->user(), $beritaAcara);
+        });
 
         return $this->show($beritaAcara->refresh());
     }
 
-    public function store(StoreBeritaAcaraRequest $request): JsonResponse
-    {
-        $validated = $request->validated();
-
-        $pengajuanList = PengajuanYudisium::with('user')
-            ->whereIn('id', $validated['pengajuan_ids'])
-            ->get();
-
-        if ($pengajuanList->isEmpty()) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Tidak ada pengajuan yang valid',
-            ], 422);
-        }
-
-        foreach ($pengajuanList as $pengajuan) {
-            if ($pengajuan->status !== 'final_checked_akademik') {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Semua pengajuan harus berstatus final_checked_akademik',
-                ], 422);
-            }
-
-            if ($pengajuan->user->program_studi_id !== (int) $validated['program_studi_id']) {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Semua mahasiswa harus dari program studi yang sama',
-                ], 422);
-            }
-
-            // Mahasiswa yang sudah otomatis masuk draft BA prodi ini boleh diajukan (usulan T-29)
-            $sudahDiBaLain = $pengajuan->beritaAcara()
-                ->where(fn ($query) => $query->whereNotIn('berita_acara.status', BeritaAcara::STATUS_BISA_DIUBAH)
-                    ->orWhere('berita_acara.yudisium_event_id', '!=', $validated['yudisium_event_id'])
-                    ->orWhere('berita_acara.program_studi_id', '!=', $validated['program_studi_id']))
-                ->exists();
-
-            if ($sudahDiBaLain) {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Salah satu pengajuan sudah terdaftar di berita acara lain',
-                ], 409);
-            }
-        }
-
-        $event = YudisiumEvent::findOrFail($validated['yudisium_event_id']);
-
-        $beritaAcara = DB::transaction(function () use ($request, $validated, $event) {
-            // Pakai draft otomatis atau BA yang ditolak untuk prodi + periode ini (usulan T-27)
-            $beritaAcara = BeritaAcara::query()
-                ->where('yudisium_event_id', $validated['yudisium_event_id'])
-                ->where('program_studi_id', $validated['program_studi_id'])
-                ->whereIn('status', BeritaAcara::STATUS_BISA_DIUBAH)
-                ->lockForUpdate()
-                ->first() ?? new BeritaAcara;
-
-            $beritaAcara->fill([
-                'yudisium_event_id' => $validated['yudisium_event_id'],
-                'program_studi_id' => $validated['program_studi_id'],
-                'periode' => $event->periode,
-                'status' => 'diajukan',
-                'diajukan_by' => $request->user()->id,
-                'diajukan_at' => now(),
-            ])->save();
-
-            $beritaAcara->pengajuan()->syncWithoutDetaching($validated['pengajuan_ids']);
-
-            return $beritaAcara;
-        });
-
-        $beritaAcara->load(['programStudi']);
-        $namaProdi = $beritaAcara->programStudi?->label() ?? 'Unknown';
-        $jumlahMahasiswa = count($validated['pengajuan_ids']);
-
-        $this->pencatat->catat(
-            pelaku: $request->user(),
-            modul: 'berita_acara',
-            jenis: 'pengesahan',
-            objek: $beritaAcara,
-            ringkasan: "Mengajukan berita acara {$namaProdi} dengan {$jumlahMahasiswa} mahasiswa"
-        );
-
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Berita acara berhasil dibuat',
-            'data' => $beritaAcara->load(['yudisiumEvent', 'programStudi', 'pengajuan']),
-        ], 201);
-    }
-
     public function update(UpdateBeritaAcaraRequest $request, BeritaAcara $beritaAcara): JsonResponse
     {
-        // BA terbit dikunci total (STF-09, K-37)
+        // BA terbit dikunci total (STF-09, K-37). Nomor dan tanggal boleh disimpan setelah diajukan (alur FE)
         if ($beritaAcara->isTerbit()) {
             return response()->json([
                 'status' => 'error',
@@ -225,33 +185,42 @@ class StafAkademikBeritaAcaraController extends Controller
             ], 409);
         }
 
-        $beritaAcara->load(['programStudi']);
-        $nilaiLama = $beritaAcara->only(['nomor_surat', 'tanggal_surat', 'periode']);
-        $nilaiBaru = $request->validated();
-
-        $perubahanField = $this->pencatat->bandingkan($nilaiLama, $nilaiBaru);
-        $jumlahPerubahan = count($perubahanField);
-
-        $beritaAcara->update($nilaiBaru);
-
-        if ($jumlahPerubahan > 0) {
-            $namaProdi = $beritaAcara->programStudi?->label() ?? 'Unknown';
-
-            $this->pencatat->catat(
-                pelaku: $request->user(),
-                modul: 'berita_acara',
-                jenis: 'perubahan_data',
-                objek: $beritaAcara,
-                ringkasan: "Memperbarui {$jumlahPerubahan} field berita acara {$namaProdi}",
-                perubahanField: $perubahanField
-            );
-        }
+        $this->simpanKonfigurasi($request->user(), $beritaAcara, $request->validated());
 
         return response()->json([
             'status' => 'success',
             'message' => 'Data berita acara berhasil diperbarui',
             'data' => $beritaAcara->fresh(['yudisiumEvent', 'programStudi']),
         ]);
+    }
+
+    /**
+     * Simpan nomor, tanggal, dan periode BA, lalu catat field yang berubah di riwayat.
+     *
+     * @param  array{nomor_surat?: ?string, tanggal_surat?: ?string, periode?: ?string}  $nilaiBaru
+     */
+    private function simpanKonfigurasi(User $pelaku, BeritaAcara $beritaAcara, array $nilaiBaru): void
+    {
+        $beritaAcara->load(['programStudi']);
+        $perubahanField = $this->pencatat->bandingkan($beritaAcara->only(['nomor_surat', 'tanggal_surat', 'periode']), $nilaiBaru);
+
+        $beritaAcara->update($nilaiBaru);
+
+        if ($perubahanField === []) {
+            return;
+        }
+
+        $jumlahPerubahan = count($perubahanField);
+        $namaProdi = $beritaAcara->programStudi?->label() ?? 'Unknown';
+
+        $this->pencatat->catat(
+            pelaku: $pelaku,
+            modul: 'berita_acara',
+            jenis: 'perubahan_data',
+            objek: $beritaAcara,
+            ringkasan: "Memperbarui {$jumlahPerubahan} field berita acara {$namaProdi}",
+            perubahanField: $perubahanField
+        );
     }
 
     /**

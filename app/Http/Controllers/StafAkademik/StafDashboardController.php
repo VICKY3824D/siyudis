@@ -18,9 +18,9 @@ class StafDashboardController extends Controller
      * @var array<string, list<string>>
      */
     public const KELOMPOK_STATUS = [
-        'verif' => ['submitted', 'checking_akademik'],
-        'tunggu' => ['dikembalikan'],
-        'final' => ['final_checked_akademik'],
+        'verif' => ['submitted', 'checking_akademik', 'verified_akademik'],
+        'tunggu' => ['dikembalikan', 'waiting_student_confirmation', 'student_revision_requested'],
+        'final' => ['confirmed_by_student', 'final_checked_akademik'],
     ];
 
     public function __construct(private KonfirmasiBeritaAcaraService $konfirmasi) {}

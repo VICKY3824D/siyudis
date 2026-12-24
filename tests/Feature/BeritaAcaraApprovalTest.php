@@ -427,7 +427,7 @@ test('approval di cycle baru terisolasi dari riwayat approval cycle sebelumnya',
         'jenis_tes_bahasa_inggris' => 'TOEFL',
         'status_kode_etik' => 'Bersih',
     ]));
-    $ba->update(['draft_dikirim_at' => now()]);
+    $ba->update(['draft_dikirim_at' => now(), 'nomor_surat' => '001/BA/2026', 'tanggal_surat' => '2026-11-03']);
     $ba->pengajuan()->updateExistingPivot($this->pengajuan->pluck('id')->all(), ['status_konfirmasi' => 'dikonfirmasi']);
 
     $this->actingAs($this->stafAkademik, 'sanctum')

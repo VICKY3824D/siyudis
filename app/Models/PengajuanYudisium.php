@@ -32,6 +32,23 @@ class PengajuanYudisium extends Model
 
     public const STATUS_DIKEMBALIKAN = 'dikembalikan';
 
+    public const STATUS_CHECKING_AKADEMIK = 'checking_akademik';
+
+    /**
+     * Alur cek data mengikuti FE: staf menandai data benar (verified_akademik), melengkapi
+     * atribut BA, lalu mengirim draft (waiting_student_confirmation). Mahasiswa memilih Data
+     * Benar atau mengirim catatan revisi, lalu staf checklist akhir sebelum BA diajukan.
+     */
+    public const STATUS_TERVERIFIKASI = 'verified_akademik';
+
+    public const STATUS_MENUNGGU_KONFIRMASI = 'waiting_student_confirmation';
+
+    public const STATUS_DIKONFIRMASI_MAHASISWA = 'confirmed_by_student';
+
+    public const STATUS_REVISI_MAHASISWA = 'student_revision_requested';
+
+    public const STATUS_FINAL_CHECKED = 'final_checked_akademik';
+
     /**
      * Dikeluarkan dari draft BA karena skorsing (STF-19); mahasiswa mendaftar ulang di periode berikutnya.
      */
@@ -42,7 +59,7 @@ class PengajuanYudisium extends Model
      *
      * @var list<string>
      */
-    public const STATUS_BISA_DIEDIT_STAF = ['submitted', 'dikembalikan', 'checking_akademik'];
+    public const STATUS_BISA_DIEDIT_STAF = ['submitted', 'dikembalikan', 'checking_akademik', 'verified_akademik'];
 
     protected function casts(): array
     {

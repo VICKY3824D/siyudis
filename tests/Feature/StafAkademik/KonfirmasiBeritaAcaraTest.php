@@ -4,6 +4,7 @@ use App\Models\BeritaAcara;
 use App\Models\DataBeritaAcaraMahasiswa;
 use App\Models\PengajuanYudisium;
 use App\Models\ProgramStudi;
+use App\Models\RiwayatPerubahan;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\YudisiumEvent;
@@ -20,6 +21,8 @@ beforeEach(function () {
         'diajukan_by' => $this->staf->id,
         'diajukan_at' => null,
         'status' => 'draft',
+        'nomor_surat' => '001/BA/TRPL/2026',
+        'tanggal_surat' => '2026-11-03',
     ]);
 
     $this->mahasiswa = User::factory()->create(['role_id' => $this->roleMahasiswa->id, 'program_studi_id' => $this->prodi->id]);
@@ -139,6 +142,23 @@ test('BA dikirim ke Kaprodi setelah atribut lengkap dan semua konfirmasi (STF-16
     expect($this->beritaAcara->fresh()->diajukan_at)->not->toBeNull();
 });
 
+test('BA bisa dikirim ke Kaprodi sebelum nomor dan tanggal dokumen diisi, mengikuti alur FE', function () {
+    $this->beritaAcara->update(['nomor_surat' => null, 'tanggal_surat' => null]);
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan")
+        ->assertOk()
+        ->assertJsonPath('data.status', 'diajukan');
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}", ['nomor_surat' => '003/BA/TRPL/2026', 'tanggal_surat' => '2026-11-12'])
+        ->assertOk();
+
+    expect($this->beritaAcara->fresh()->nomor_surat)->toBe('003/BA/TRPL/2026');
+});
+
 function ubahIpk(float $ipk)
 {
     return test()->actingAs(test()->staf, 'sanctum')
@@ -166,4 +186,51 @@ test('saat BA ditolak pejabat, staf boleh mengubah data dan konfirmasinya direse
     ubahIpk(3.5)->assertOk();
 
     expect(statusKonfirmasi())->toBe('menunggu');
+});
+
+test('nomor, tanggal, dan periode bisa dikirim bersama ajukan dan disimpan sekaligus', function () {
+    $this->beritaAcara->update(['nomor_surat' => null, 'tanggal_surat' => null]);
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan", [
+            'nomor_surat' => '002/BA/TRPL/2026',
+            'tanggal_surat' => '2026-11-10',
+            'periode' => 'November 2026',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'diajukan');
+
+    $beritaAcara = $this->beritaAcara->fresh();
+    expect($beritaAcara->nomor_surat)->toBe('002/BA/TRPL/2026')
+        ->and($beritaAcara->tanggal_surat->toDateString())->toBe('2026-11-10')
+        ->and($beritaAcara->periode)->toBe('November 2026')
+        ->and(RiwayatPerubahan::where('jenis', 'perubahan_data')->where('berita_acara_id', $beritaAcara->id)->exists())->toBeTrue();
+});
+
+test('nomor yang dikirim bersama ajukan batal disimpan kalau BA belum bisa diajukan', function () {
+    kirimDraft();
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan", ['nomor_surat' => '002/BA/TRPL/2026'])
+        ->assertUnprocessable()
+        ->assertJsonCount(1, 'masalah');
+
+    expect($this->beritaAcara->fresh())
+        ->status->toBe('draft')
+        ->nomor_surat->toBe('001/BA/TRPL/2026');
+});
+
+test('ajukan dengan nomor yang sudah dipakai BA lain ditolak', function () {
+    BeritaAcara::factory()->create(['nomor_surat' => '009/BA/TRI/2026', 'diajukan_by' => $this->staf->id]);
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan", ['nomor_surat' => '009/BA/TRI/2026'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['nomor_surat' => 'Nomor surat sudah dipakai berita acara lain.']);
+
+    expect($this->beritaAcara->fresh()->status)->toBe('draft');
 });

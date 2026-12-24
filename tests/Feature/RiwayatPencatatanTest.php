@@ -223,6 +223,8 @@ test('ringkasan riwayat input penilaian memuat kode prodi mahasiswa', function (
 });
 
 test('ringkasan riwayat perubahan berita acara memuat kode prodi', function () {
+    $this->beritaAcara->update(['status' => 'draft']);
+
     $this->actingAs($this->stafAkademik, 'sanctum')
         ->patchJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}", ['nomor_surat' => '99/BA/2026'])
         ->assertOk();

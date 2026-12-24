@@ -2,7 +2,6 @@
 
 use App\Models\BeritaAcara;
 use App\Models\Form;
-use App\Models\PengajuanYudisium;
 use App\Models\ProgramStudi;
 use App\Models\Role;
 use App\Models\User;
@@ -27,202 +26,12 @@ beforeEach(function () {
     ]);
 });
 
-test('staf akademik dapat membuat berita acara', function () {
-    $mahasiswa1 = User::factory()->create([
-        'role_id' => $this->mahasiswaRole->id,
-        'program_studi_id' => $this->prodi->id,
-    ]);
-    $mahasiswa2 = User::factory()->create([
-        'role_id' => $this->mahasiswaRole->id,
-        'program_studi_id' => $this->prodi->id,
-    ]);
-
-    $pengajuan1 = PengajuanYudisium::factory()->create([
-        'user_id' => $mahasiswa1->id,
-        'yudisium_event_id' => $this->event->id,
-        'status' => 'final_checked_akademik',
-    ]);
-    $pengajuan2 = PengajuanYudisium::factory()->create([
-        'user_id' => $mahasiswa2->id,
-        'yudisium_event_id' => $this->event->id,
-        'status' => 'final_checked_akademik',
-    ]);
-
-    $response = $this->actingAs($this->stafAkademik, 'sanctum')
-        ->postJson('/api/staf-akademik/berita-acara', [
-            'yudisium_event_id' => $this->event->id,
-            'program_studi_id' => $this->prodi->id,
-            'pengajuan_ids' => [$pengajuan1->id, $pengajuan2->id],
-        ]);
-
-    $response->assertStatus(201)
-        ->assertJson(['status' => 'success']);
-
-    $this->assertDatabaseHas('berita_acara', [
-        'yudisium_event_id' => $this->event->id,
-        'program_studi_id' => $this->prodi->id,
-        'periode' => '2026/2027',
-        'status' => 'diajukan',
-        'diajukan_by' => $this->stafAkademik->id,
-    ]);
-
-    $this->assertDatabaseHas('berita_acara_pengajuan', [
-        'pengajuan_id' => $pengajuan1->id,
-    ]);
-    $this->assertDatabaseHas('berita_acara_pengajuan', [
-        'pengajuan_id' => $pengajuan2->id,
-    ]);
-});
-
-test('pengajuan berita acara memakai draft otomatis dan tidak membuat duplikat', function () {
-    $draft = BeritaAcara::factory()->create([
-        'yudisium_event_id' => $this->event->id,
-        'program_studi_id' => $this->prodi->id,
-        'nomor_surat' => 'BA/001/2026',
-        'status' => 'draft',
-        'diajukan_by' => $this->superAdmin->id,
-        'diajukan_at' => null,
-    ]);
-    $mahasiswa = User::factory()->create([
-        'role_id' => $this->mahasiswaRole->id,
-        'program_studi_id' => $this->prodi->id,
-    ]);
-    $pengajuan = PengajuanYudisium::factory()->create([
-        'user_id' => $mahasiswa->id,
-        'yudisium_event_id' => $this->event->id,
-        'status' => 'final_checked_akademik',
-    ]);
-
-    $response = $this->actingAs($this->stafAkademik, 'sanctum')
-        ->postJson('/api/staf-akademik/berita-acara', [
-            'yudisium_event_id' => $this->event->id,
-            'program_studi_id' => $this->prodi->id,
-            'pengajuan_ids' => [$pengajuan->id],
-        ]);
-
-    $response->assertCreated()->assertJsonPath('data.id', $draft->id);
-    $this->assertDatabaseCount('berita_acara', 1);
-    $this->assertDatabaseHas('berita_acara', [
-        'id' => $draft->id,
-        'nomor_surat' => 'BA/001/2026',
-        'status' => 'diajukan',
-        'diajukan_by' => $this->stafAkademik->id,
-    ]);
-    $this->assertDatabaseHas('berita_acara_pengajuan', [
-        'berita_acara_id' => $draft->id,
-        'pengajuan_id' => $pengajuan->id,
-    ]);
-});
-
-test('super admin dapat membuat berita acara', function () {
-    $mahasiswa = User::factory()->create([
-        'role_id' => $this->mahasiswaRole->id,
-        'program_studi_id' => $this->prodi->id,
-    ]);
-    $pengajuan = PengajuanYudisium::factory()->create([
-        'user_id' => $mahasiswa->id,
-        'yudisium_event_id' => $this->event->id,
-        'status' => 'final_checked_akademik',
-    ]);
-
-    $response = $this->actingAs($this->superAdmin, 'sanctum')
-        ->postJson('/api/staf-akademik/berita-acara', [
-            'yudisium_event_id' => $this->event->id,
-            'program_studi_id' => $this->prodi->id,
-            'pengajuan_ids' => [$pengajuan->id],
-        ]);
-
-    $response->assertStatus(201);
-});
-
-test('gagal jika pengajuan bukan final_checked_akademik', function () {
-    $mahasiswa = User::factory()->create([
-        'role_id' => $this->mahasiswaRole->id,
-        'program_studi_id' => $this->prodi->id,
-    ]);
-    $pengajuan = PengajuanYudisium::factory()->create([
-        'user_id' => $mahasiswa->id,
-        'yudisium_event_id' => $this->event->id,
-        'status' => 'checked_akademik',
-    ]);
-
-    $response = $this->actingAs($this->stafAkademik, 'sanctum')
-        ->postJson('/api/staf-akademik/berita-acara', [
-            'yudisium_event_id' => $this->event->id,
-            'program_studi_id' => $this->prodi->id,
-            'pengajuan_ids' => [$pengajuan->id],
-        ]);
-
-    $response->assertStatus(422)
-        ->assertJson([
-            'status' => 'error',
-            'message' => 'Semua pengajuan harus berstatus final_checked_akademik',
-        ]);
-});
-
-test('gagal jika mahasiswa dari prodi berbeda', function () {
-    $prodi2 = ProgramStudi::factory()->create();
-    $mahasiswa = User::factory()->create([
-        'role_id' => $this->mahasiswaRole->id,
-        'program_studi_id' => $prodi2->id,
-    ]);
-    $pengajuan = PengajuanYudisium::factory()->create([
-        'user_id' => $mahasiswa->id,
-        'yudisium_event_id' => $this->event->id,
-        'status' => 'final_checked_akademik',
-    ]);
-
-    $response = $this->actingAs($this->stafAkademik, 'sanctum')
-        ->postJson('/api/staf-akademik/berita-acara', [
-            'yudisium_event_id' => $this->event->id,
-            'program_studi_id' => $this->prodi->id,
-            'pengajuan_ids' => [$pengajuan->id],
-        ]);
-
-    $response->assertStatus(422)
-        ->assertJson([
-            'status' => 'error',
-            'message' => 'Semua mahasiswa harus dari program studi yang sama',
-        ]);
-});
-
-test('gagal jika pengajuan sudah ada di berita acara lain', function () {
-    $mahasiswa = User::factory()->create([
-        'role_id' => $this->mahasiswaRole->id,
-        'program_studi_id' => $this->prodi->id,
-    ]);
-    $pengajuan = PengajuanYudisium::factory()->create([
-        'user_id' => $mahasiswa->id,
-        'yudisium_event_id' => $this->event->id,
-        'status' => 'final_checked_akademik',
-    ]);
-
-    $beritaAcaraLama = BeritaAcara::factory()->create([
-        'yudisium_event_id' => $this->event->id,
-        'program_studi_id' => $this->prodi->id,
-        'diajukan_by' => $this->stafAkademik->id,
-    ]);
-    $beritaAcaraLama->pengajuan()->attach($pengajuan->id);
-
-    $response = $this->actingAs($this->stafAkademik, 'sanctum')
-        ->postJson('/api/staf-akademik/berita-acara', [
-            'yudisium_event_id' => $this->event->id,
-            'program_studi_id' => $this->prodi->id,
-            'pengajuan_ids' => [$pengajuan->id],
-        ]);
-
-    $response->assertStatus(409)
-        ->assertJson([
-            'status' => 'error',
-            'message' => 'Salah satu pengajuan sudah terdaftar di berita acara lain',
-        ]);
-});
-
 test('staf akademik dapat update berita acara', function () {
     $beritaAcara = BeritaAcara::factory()->create([
         'yudisium_event_id' => $this->event->id,
         'program_studi_id' => $this->prodi->id,
         'diajukan_by' => $this->stafAkademik->id,
+        'status' => 'draft',
     ]);
 
     $response = $this->actingAs($this->stafAkademik, 'sanctum')
@@ -241,12 +50,77 @@ test('staf akademik dapat update berita acara', function () {
     expect($beritaAcara->periode)->toBe('Genap 2025/2026');
 });
 
-test('unauthenticated user cannot create berita acara', function () {
-    $response = $this->postJson('/api/staf-akademik/berita-acara', [
+test('endpoint store menolak saat tidak ada BA draft untuk prodi dan periode', function () {
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->postJson('/api/staf-akademik/berita-acara', [
+            'yudisium_event_id' => $this->event->id,
+            'program_studi_id' => $this->prodi->id,
+            'pengajuan_ids' => [1],
+        ])
+        ->assertNotFound();
+
+    expect(BeritaAcara::count())->toBe(0);
+});
+
+test('nomor surat yang sudah dipakai BA lain ditolak, lintas prodi dan periode', function () {
+    BeritaAcara::factory()->create(['nomor_surat' => 'BA/001/2026', 'diajukan_by' => $this->stafAkademik->id]);
+    $beritaAcara = BeritaAcara::factory()->create([
         'yudisium_event_id' => $this->event->id,
         'program_studi_id' => $this->prodi->id,
-        'pengajuan_ids' => [1],
+        'diajukan_by' => $this->stafAkademik->id,
+        'status' => 'draft',
     ]);
 
-    $response->assertStatus(401);
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$beritaAcara->id}", ['nomor_surat' => 'BA/001/2026'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['nomor_surat' => 'Nomor surat sudah dipakai berita acara lain.']);
+
+    expect($beritaAcara->fresh()->nomor_surat)->toBeNull();
+});
+
+test('BA boleh menyimpan ulang nomor suratnya sendiri', function () {
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'diajukan_by' => $this->stafAkademik->id,
+        'status' => 'draft',
+        'nomor_surat' => 'BA/001/2026',
+    ]);
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$beritaAcara->id}", ['nomor_surat' => 'BA/001/2026', 'tanggal_surat' => '2026-10-10'])
+        ->assertOk();
+});
+
+test('nomor dan tanggal masih bisa disimpan setelah BA diajukan ke Kaprodi, mengikuti alur FE', function (string $status) {
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'diajukan_by' => $this->stafAkademik->id,
+        'status' => $status,
+        'nomor_surat' => 'BA/001/2026',
+    ]);
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$beritaAcara->id}", ['nomor_surat' => 'BA/002/2026'])
+        ->assertOk();
+
+    expect($beritaAcara->fresh()->nomor_surat)->toBe('BA/002/2026');
+})->with(['diajukan', 'approved_kaprodi', 'approved_manit']);
+
+test('nomor surat masih bisa diubah saat BA dikembalikan pejabat', function () {
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'diajukan_by' => $this->stafAkademik->id,
+        'status' => 'ditolak',
+        'nomor_surat' => 'BA/001/2026',
+    ]);
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$beritaAcara->id}", ['nomor_surat' => 'BA/002/2026'])
+        ->assertOk();
+
+    expect($beritaAcara->fresh()->nomor_surat)->toBe('BA/002/2026');
 });
