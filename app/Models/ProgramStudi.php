@@ -20,7 +20,19 @@ class ProgramStudi extends Model
         'kaprodi_id',
         'berita_acara_template',
         'berita_acara_template_versi',
+        'berita_acara_template_file_name',
+        'berita_acara_template_updated_at',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'berita_acara_template_updated_at' => 'datetime',
+        ];
+    }
 
     /**
      * Kode prodi dari singkatan dalam kurung di nama_prodi, misalnya "Teknologi Rekayasa

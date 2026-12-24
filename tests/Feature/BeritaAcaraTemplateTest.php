@@ -121,3 +121,67 @@ test('preview template memakai data contoh tanpa menyimpan (SA-09, usulan K-19)'
 
     expect($prodi->fresh()->berita_acara_template)->toBeNull();
 });
+
+test('nama file dan waktu unggah template tersimpan dan dikembalikan (SA-09)', function () {
+    $superAdmin = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'super_admin'])->id]);
+    $prodi = ProgramStudi::factory()->create();
+    $url = "/api/admin/program-studi/{$prodi->id}/berita-acara-template";
+    $this->travelTo('2026-09-02 15:30:00');
+
+    actingAs($superAdmin, 'sanctum')
+        ->putJson($url, ['template' => templateLengkap(), 'file_name' => 'ba-template-trpl-2026.html'])
+        ->assertOk()
+        ->assertJsonPath('data.file_name', 'ba-template-trpl-2026.html')
+        ->assertJsonPath('data.updated_at', '2026-09-02T08:30:00.000000Z');
+
+    $this->travelTo('2026-09-05 17:00:00');
+    actingAs($superAdmin, 'sanctum')->putJson($url, ['template' => templateLengkap()])->assertOk();
+
+    actingAs($superAdmin, 'sanctum')->getJson($url)
+        ->assertJsonPath('data.file_name', 'ba-template-trpl-2026.html')
+        ->assertJsonPath('data.updated_at', '2026-09-02T08:30:00.000000Z')
+        ->assertJsonPath('data.versi', 1);
+});
+
+test('unggah ulang isi yang sama dengan nama file lain hanya memperbarui metadata', function () {
+    $superAdmin = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'super_admin'])->id]);
+    $prodi = ProgramStudi::factory()->create();
+    $url = "/api/admin/program-studi/{$prodi->id}/berita-acara-template";
+    actingAs($superAdmin, 'sanctum')->putJson($url, ['template' => templateLengkap(), 'file_name' => 'lama.html']);
+    $this->travelTo('2026-09-05 17:00:00');
+
+    actingAs($superAdmin, 'sanctum')
+        ->putJson($url, ['template' => templateLengkap(), 'file_name' => 'baru.html'])
+        ->assertJsonPath('data.file_name', 'baru.html')
+        ->assertJsonPath('data.updated_at', '2026-09-05T10:00:00.000000Z')
+        ->assertJsonPath('data.versi', 1);
+});
+
+test('kembali ke template bawaan menghapus nama file dan waktu unggah', function () {
+    $superAdmin = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'super_admin'])->id]);
+    $prodi = ProgramStudi::factory()->create();
+    $url = "/api/admin/program-studi/{$prodi->id}/berita-acara-template";
+    actingAs($superAdmin, 'sanctum')->putJson($url, ['template' => templateLengkap(), 'file_name' => 'ba.html']);
+
+    actingAs($superAdmin, 'sanctum')
+        ->putJson($url, ['template' => null, 'file_name' => 'ba.html'])
+        ->assertOk()
+        ->assertJsonPath('data.status_template', 'default')
+        ->assertJsonPath('data.file_name', null)
+        ->assertJsonPath('data.updated_at', null);
+});
+
+test('nama file template lebih dari 255 karakter ditolak', function () {
+    $superAdmin = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'super_admin'])->id]);
+    $prodi = ProgramStudi::factory()->create();
+
+    actingAs($superAdmin, 'sanctum')
+        ->putJson("/api/admin/program-studi/{$prodi->id}/berita-acara-template", [
+            'template' => templateLengkap(),
+            'file_name' => str_repeat('a', 252).'.html',
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('file_name');
+
+    expect($prodi->fresh()->berita_acara_template)->toBeNull();
+});
