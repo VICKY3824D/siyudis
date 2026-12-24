@@ -27,6 +27,8 @@ class TrackerPengajuanService
 
     public const FLAG_UNDUH_BA = 'unduh_ba';
 
+    public const FLAG_SKORSING = 'skorsing';
+
     /**
      * Tahap BA yang sedang menunggu approval pejabat.
      *
@@ -48,7 +50,13 @@ class TrackerPengajuanService
         $keterangan = null;
         $semuaSelesai = false;
 
-        if ($beritaAcara?->isTerbit()) {
+        if ($pengajuan->status === PengajuanYudisium::STATUS_SKORSING) {
+            // Dikeluarkan dari draft BA (STF-19): berhenti di verifikasi draft BA
+            $tahapAktif = 3;
+            $flags[] = self::FLAG_SKORSING;
+            $berakhir = $pengajuan->skorsingTerakhir?->tanggalBerakhirTeks();
+            $keterangan = "Kamu dikeluarkan dari draft berita acara karena skorsing sampai {$berakhir}. Setelah itu, daftar ulang dari awal di periode berikutnya.";
+        } elseif ($beritaAcara?->isTerbit()) {
             $tahapAktif = 7;
             $semuaSelesai = true;
             $flags[] = self::FLAG_UNDUH_BA;

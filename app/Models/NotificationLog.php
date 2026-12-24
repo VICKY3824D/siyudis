@@ -33,6 +33,8 @@ class NotificationLog extends Model
 
     public const JENIS_BA_TERBIT = 'ba_terbit';
 
+    public const JENIS_SKORSING = 'skorsing';
+
     protected $fillable = [
         'user_id',
         'pengajuan_id',

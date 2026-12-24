@@ -31,7 +31,6 @@ class StoreDataPenilaianRequest extends FormRequest
             'sertifikat_kegiatan.*.nama' => ['required', 'string', 'max:255'],
             'sertifikat_kegiatan.*.tingkat' => ['required', 'string', 'max:100'],
             'status_kode_etik' => ['nullable', 'string', 'max:100'],
-            'is_skorsing' => ['sometimes', 'boolean'],
         ];
     }
 

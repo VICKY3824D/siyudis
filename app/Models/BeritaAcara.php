@@ -82,6 +82,14 @@ class BeritaAcara extends Model
         return $this->belongsTo(ProgramStudi::class, 'program_studi_id');
     }
 
+    /**
+     * Mahasiswa yang dikeluarkan dari BA ini karena skorsing (STF-19).
+     */
+    public function skorsing(): HasMany
+    {
+        return $this->hasMany(Skorsing::class, 'berita_acara_id');
+    }
+
     public function pengajuan(): BelongsToMany
     {
         return $this->belongsToMany(PengajuanYudisium::class, 'berita_acara_pengajuan', 'berita_acara_id', 'pengajuan_id')

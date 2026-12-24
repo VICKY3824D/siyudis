@@ -29,7 +29,6 @@ class DataBeritaAcaraMahasiswa extends Model
         'penerbit_sertifikat_kompetensi',
         'sertifikat_kegiatan',
         'status_kode_etik',
-        'is_skorsing',
     ];
 
     /**
@@ -61,7 +60,6 @@ class DataBeritaAcaraMahasiswa extends Model
             'similarity_index' => 'decimal:2',
             'status_bebas_pelanggaran' => 'boolean',
             'sertifikat_kegiatan' => 'array',
-            'is_skorsing' => 'boolean',
         ];
     }
 

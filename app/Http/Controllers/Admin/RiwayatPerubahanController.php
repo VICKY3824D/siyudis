@@ -37,7 +37,7 @@ class RiwayatPerubahanController extends Controller
             ->groupBy('jenis')
             ->pluck('total', 'jenis');
 
-        $ringkasan = collect(['pengajuan_revisi', 'dikembalikan', 'perubahan_data', 'pengesahan'])
+        $ringkasan = collect(['pengajuan_revisi', 'dikembalikan', 'perubahan_data', 'pengesahan', 'skorsing'])
             ->mapWithKeys(fn (string $jenis) => [$jenis => (int) $jumlahPerJenis->get($jenis, 0)])
             ->all();
 

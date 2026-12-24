@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\StafAkademik;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StafAkademik\SkorsingBeritaAcaraRequest;
 use App\Http\Requests\StoreBeritaAcaraRequest;
 use App\Http\Requests\UpdateBeritaAcaraRequest;
 use App\Http\Resources\BeritaAcaraStafResource;
@@ -12,6 +13,7 @@ use App\Models\PengajuanYudisium;
 use App\Models\YudisiumEvent;
 use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
+use App\Services\SkorsingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +23,7 @@ class StafAkademikBeritaAcaraController extends Controller
     public function __construct(
         private PencatatRiwayat $pencatat,
         private KonfirmasiBeritaAcaraService $konfirmasi,
+        private SkorsingService $skorsing,
     ) {}
 
     /**
@@ -30,6 +33,7 @@ class StafAkademikBeritaAcaraController extends Controller
     {
         $beritaAcara = BeritaAcara::query()
             ->with(['programStudi', 'yudisiumEvent', 'pengajuan.dataBeritaAcara'])
+            ->withCount('skorsing')
             ->when($request->filled('yudisium_event_id'), fn ($query) => $query->where('yudisium_event_id', $request->integer('yudisium_event_id')))
             ->when($request->filled('program_studi_id'), fn ($query) => $query->where('program_studi_id', $request->integer('program_studi_id')))
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
@@ -46,12 +50,7 @@ class StafAkademikBeritaAcaraController extends Controller
      */
     public function show(BeritaAcara $beritaAcara): JsonResponse
     {
-        $beritaAcara->load(['programStudi', 'yudisiumEvent', 'pengajuan.user', 'pengajuan.dataBeritaAcara']);
-
-        return response()->json([
-            'status' => 'success',
-            'data' => new BeritaAcaraStafResource($beritaAcara),
-        ]);
+        return $this->detail($beritaAcara);
     }
 
     /**
@@ -94,6 +93,27 @@ class StafAkademikBeritaAcaraController extends Controller
         $this->konfirmasi->kirimDraft($request->user(), $beritaAcara);
 
         return $this->show($beritaAcara->refresh());
+    }
+
+    /**
+     * Tandai skorsing dan keluarkan mahasiswa terpilih dari draft BA (STF-19).
+     */
+    public function skorsing(SkorsingBeritaAcaraRequest $request, BeritaAcara $beritaAcara): JsonResponse
+    {
+        $skorsing = $this->skorsing->keluarkan(
+            $request->user(),
+            $beritaAcara,
+            $request->array('pengajuan_ids'),
+            $request->integer('durasi'),
+            $request->string('satuan')->toString(),
+            $request->input('tanggal_berakhir'),
+            $request->string('alasan')->toString(),
+        );
+
+        return $this->detail(
+            $beritaAcara->refresh(),
+            "{$skorsing->count()} mahasiswa dikeluarkan dari draft berita acara karena skorsing",
+        );
     }
 
     /**
@@ -232,5 +252,20 @@ class StafAkademikBeritaAcaraController extends Controller
             'message' => 'Data berita acara berhasil diperbarui',
             'data' => $beritaAcara->fresh(['yudisiumEvent', 'programStudi']),
         ]);
+    }
+
+    /**
+     * Detail BA beserta tabel mahasiswa dan mahasiswa yang dikeluarkan karena skorsing.
+     */
+    private function detail(BeritaAcara $beritaAcara, ?string $message = null): JsonResponse
+    {
+        $beritaAcara->load(['programStudi', 'yudisiumEvent', 'pengajuan.user', 'pengajuan.dataBeritaAcara', 'skorsing.pengajuan.user'])
+            ->loadCount('skorsing');
+
+        return response()->json(array_filter([
+            'status' => 'success',
+            'message' => $message,
+            'data' => new BeritaAcaraStafResource($beritaAcara),
+        ], fn ($nilai) => $nilai !== null));
     }
 }

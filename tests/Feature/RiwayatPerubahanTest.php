@@ -192,6 +192,11 @@ test('admin dapat melihat ringkasan per jenis', function () {
         'jenis' => 'pengajuan_revisi',
     ]);
 
+    RiwayatPerubahan::factory()->create([
+        'user_id' => $staf->id,
+        'jenis' => 'skorsing',
+    ]);
+
     $response = $this->actingAs($admin)
         ->getJson('/api/admin/riwayat/ringkasan');
 
@@ -200,6 +205,7 @@ test('admin dapat melihat ringkasan per jenis', function () {
     expect($response->json('data.pengesahan'))->toBe(2);
     expect($response->json('data.pengajuan_revisi'))->toBe(1);
     expect($response->json('data.dikembalikan'))->toBe(0);
+    expect($response->json('data.skorsing'))->toBe(1);
 });
 
 test('admin dapat melihat detail riwayat dengan field yang berubah', function () {
