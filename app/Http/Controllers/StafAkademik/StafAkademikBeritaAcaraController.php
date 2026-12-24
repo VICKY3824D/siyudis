@@ -124,11 +124,18 @@ class StafAkademikBeritaAcaraController extends Controller
 
     public function update(UpdateBeritaAcaraRequest $request, BeritaAcara $beritaAcara): JsonResponse
     {
-        // BA terbit dikunci total (STF-09, K-37)
+        // Nomor, tanggal, dan periode terkunci sejak diajukan ke Kaprodi; BA terbit dikunci total (STF-09, K-37)
         if ($beritaAcara->isTerbit()) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Berita acara sudah terbit dan tidak dapat diubah.',
+            ], 409);
+        }
+
+        if (! in_array($beritaAcara->status, BeritaAcara::STATUS_BISA_DIUBAH, true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Nomor, tanggal, dan periode berita acara terkunci setelah diajukan ke Kaprodi.',
             ], 409);
         }
 

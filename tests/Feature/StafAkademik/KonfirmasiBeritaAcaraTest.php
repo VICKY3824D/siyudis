@@ -20,6 +20,8 @@ beforeEach(function () {
         'diajukan_by' => $this->staf->id,
         'diajukan_at' => null,
         'status' => 'draft',
+        'nomor_surat' => '001/BA/TRPL/2026',
+        'tanggal_surat' => '2026-11-03',
     ]);
 
     $this->mahasiswa = User::factory()->create(['role_id' => $this->roleMahasiswa->id, 'program_studi_id' => $this->prodi->id]);
@@ -138,6 +140,19 @@ test('BA dikirim ke Kaprodi setelah atribut lengkap dan semua konfirmasi (STF-16
 
     expect($this->beritaAcara->fresh()->diajukan_at)->not->toBeNull();
 });
+
+test('BA tidak bisa dikirim ke Kaprodi sebelum nomor dan tanggal dokumen diisi', function (string $kolom) {
+    $this->beritaAcara->update([$kolom => null]);
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan")
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Isi dan simpan nomor serta tanggal dokumen berita acara terlebih dahulu.');
+
+    expect($this->beritaAcara->fresh()->status)->toBe('draft');
+})->with(['nomor_surat', 'tanggal_surat']);
 
 function ubahIpk(float $ipk)
 {

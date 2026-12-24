@@ -31,6 +31,7 @@ test('staf akademik dapat update berita acara', function () {
         'yudisium_event_id' => $this->event->id,
         'program_studi_id' => $this->prodi->id,
         'diajukan_by' => $this->stafAkademik->id,
+        'status' => 'draft',
     ]);
 
     $response = $this->actingAs($this->stafAkademik, 'sanctum')
@@ -59,4 +60,68 @@ test('BA tidak bisa lagi dibuat atau diajukan lewat endpoint store', function ()
         ->assertMethodNotAllowed();
 
     expect(BeritaAcara::count())->toBe(0);
+});
+
+test('nomor surat yang sudah dipakai BA lain ditolak, lintas prodi dan periode', function () {
+    BeritaAcara::factory()->create(['nomor_surat' => 'BA/001/2026', 'diajukan_by' => $this->stafAkademik->id]);
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'diajukan_by' => $this->stafAkademik->id,
+        'status' => 'draft',
+    ]);
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$beritaAcara->id}", ['nomor_surat' => 'BA/001/2026'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['nomor_surat' => 'Nomor surat sudah dipakai berita acara lain.']);
+
+    expect($beritaAcara->fresh()->nomor_surat)->toBeNull();
+});
+
+test('BA boleh menyimpan ulang nomor suratnya sendiri', function () {
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'diajukan_by' => $this->stafAkademik->id,
+        'status' => 'draft',
+        'nomor_surat' => 'BA/001/2026',
+    ]);
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$beritaAcara->id}", ['nomor_surat' => 'BA/001/2026', 'tanggal_surat' => '2026-10-10'])
+        ->assertOk();
+});
+
+test('nomor, tanggal, dan periode terkunci setelah BA diajukan ke Kaprodi', function (string $status) {
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'diajukan_by' => $this->stafAkademik->id,
+        'status' => $status,
+        'nomor_surat' => 'BA/001/2026',
+    ]);
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$beritaAcara->id}", ['nomor_surat' => 'BA/002/2026'])
+        ->assertConflict()
+        ->assertJsonPath('message', 'Nomor, tanggal, dan periode berita acara terkunci setelah diajukan ke Kaprodi.');
+
+    expect($beritaAcara->fresh()->nomor_surat)->toBe('BA/001/2026');
+})->with(['diajukan', 'approved_kaprodi', 'approved_manit']);
+
+test('nomor surat masih bisa diubah saat BA dikembalikan pejabat', function () {
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'diajukan_by' => $this->stafAkademik->id,
+        'status' => 'ditolak',
+        'nomor_surat' => 'BA/001/2026',
+    ]);
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$beritaAcara->id}", ['nomor_surat' => 'BA/002/2026'])
+        ->assertOk();
+
+    expect($beritaAcara->fresh()->nomor_surat)->toBe('BA/002/2026');
 });

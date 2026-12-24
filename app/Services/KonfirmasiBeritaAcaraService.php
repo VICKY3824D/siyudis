@@ -137,8 +137,8 @@ class KonfirmasiBeritaAcaraService
     }
 
     /**
-     * Syarat: draft sudah dikirim, semua atribut lengkap, semua mahasiswa konfirmasi, dan
-     * semua pengajuan dari periode yang sama dengan BA.
+     * Syarat: draft sudah dikirim, nomor dan tanggal dokumen terisi, semua atribut lengkap,
+     * semua mahasiswa konfirmasi, dan semua pengajuan dari periode yang sama dengan BA.
      */
     public function ajukanKeKaprodi(User $staf, BeritaAcara $beritaAcara): BeritaAcara
     {
@@ -152,6 +152,10 @@ class KonfirmasiBeritaAcaraService
 
         if ($beritaAcara->draft_dikirim_at === null) {
             throw new AksiDitolakException('Draft berita acara belum dikirim ke mahasiswa.', 422);
+        }
+
+        if (blank($beritaAcara->nomor_surat) || $beritaAcara->tanggal_surat === null) {
+            throw new AksiDitolakException('Isi dan simpan nomor serta tanggal dokumen berita acara terlebih dahulu.', 422);
         }
 
         $masalah = $this->masalahPengajuan($beritaAcara, $mahasiswa);
