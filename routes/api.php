@@ -107,6 +107,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/berita-acara/{beritaAcara}/kirim-draft', [StafAkademikBeritaAcaraController::class, 'kirimDraft']);
         Route::post('/berita-acara/{beritaAcara}/skorsing', [StafAkademikBeritaAcaraController::class, 'skorsing']);
         Route::post('/berita-acara/{beritaAcara}/ajukan', [StafAkademikBeritaAcaraController::class, 'ajukan']);
+        Route::post('/berita-acara', [StafAkademikBeritaAcaraController::class, 'store']);
         Route::patch('/berita-acara/{beritaAcara}', [StafAkademikBeritaAcaraController::class, 'update']);
     });
 

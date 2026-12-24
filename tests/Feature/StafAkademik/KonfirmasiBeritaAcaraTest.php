@@ -142,18 +142,22 @@ test('BA dikirim ke Kaprodi setelah atribut lengkap dan semua konfirmasi (STF-16
     expect($this->beritaAcara->fresh()->diajukan_at)->not->toBeNull();
 });
 
-test('BA tidak bisa dikirim ke Kaprodi sebelum nomor dan tanggal dokumen diisi', function (string $kolom) {
-    $this->beritaAcara->update([$kolom => null]);
+test('BA bisa dikirim ke Kaprodi sebelum nomor dan tanggal dokumen diisi, mengikuti alur FE', function () {
+    $this->beritaAcara->update(['nomor_surat' => null, 'tanggal_surat' => null]);
     kirimDraft();
     $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
 
     $this->actingAs($this->staf, 'sanctum')
         ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan")
-        ->assertUnprocessable()
-        ->assertJsonPath('message', 'Isi dan simpan nomor serta tanggal dokumen berita acara terlebih dahulu.');
+        ->assertOk()
+        ->assertJsonPath('data.status', 'diajukan');
 
-    expect($this->beritaAcara->fresh()->status)->toBe('draft');
-})->with(['nomor_surat', 'tanggal_surat']);
+    $this->actingAs($this->staf, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}", ['nomor_surat' => '003/BA/TRPL/2026', 'tanggal_surat' => '2026-11-12'])
+        ->assertOk();
+
+    expect($this->beritaAcara->fresh()->nomor_surat)->toBe('003/BA/TRPL/2026');
+});
 
 function ubahIpk(float $ipk)
 {

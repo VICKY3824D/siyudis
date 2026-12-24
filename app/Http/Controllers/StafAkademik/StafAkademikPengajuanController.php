@@ -15,6 +15,7 @@ use App\Services\PencatatRiwayat;
 use App\Services\VerifikasiPengajuanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class StafAkademikPengajuanController extends Controller
@@ -63,7 +64,8 @@ class StafAkademikPengajuanController extends Controller
             $query->whereDate('submitted_at', '<=', $request->tanggal_sampai);
         }
 
-        $pengajuan = $query->paginate($this->perPage($request));
+        $pengajuan = $query->with('beritaAcara')->paginate($this->perPage($request));
+        $this->lampirkanBeritaAcara($pengajuan->getCollection());
 
         return response()->json([
             'status' => 'success',
@@ -127,7 +129,7 @@ class StafAkademikPengajuanController extends Controller
         PengajuanYudisium $pengajuan
     ): JsonResponse {
         // Validasi status
-        $allowedStatuses = ['submitted', 'checking_akademik'];
+        $allowedStatuses = ['submitted', 'checking_akademik', 'verified_akademik'];
 
         // Data mahasiswa di BA dikunci selama approval dan setelah terbit (STF-12, K-37)
         $beritaAcara = $pengajuan->beritaAcaraTerakhir();
@@ -205,35 +207,63 @@ class StafAkademikPengajuanController extends Controller
     }
 
     /**
-     * Checklist akhir & routing ke Kaprodi.
+     * Tandai benar dan checklist akhir (alur FE). Dari checking_akademik, data ditandai benar
+     * (verified_akademik) dan mahasiswa masuk draft BA prodinya tanpa dikirimi draft dulu, karena
+     * atribut BA masih dilengkapi staf. Setelah mahasiswa memilih Data Benar, checklist ini menjadi
+     * checklist akhir. Tombol tandai benar di FE selalu tampil, jadi status lain cukup dibalas sukses.
      */
     public function checklist(Request $request, PengajuanYudisium $pengajuan): JsonResponse
     {
-        // Tandai benar setelah data penilaian diisi (STF-07); mahasiswa mengecek datanya di draft BA
-        if ($pengajuan->status !== 'checking_akademik' || ! $pengajuan->dataBeritaAcara) {
+        $sudahDiverifikasi = [
+            PengajuanYudisium::STATUS_TERVERIFIKASI,
+            PengajuanYudisium::STATUS_MENUNGGU_KONFIRMASI,
+            PengajuanYudisium::STATUS_REVISI_MAHASISWA,
+            PengajuanYudisium::STATUS_FINAL_CHECKED,
+        ];
+
+        if (in_array($pengajuan->status, $sudahDiverifikasi, true)) {
             return response()->json([
-                'status' => 'error',
-                'message' => 'Hanya pengajuan yang data penilaiannya sudah diisi yang dapat ditandai benar.',
-            ], 409);
+                'status' => 'success',
+                'message' => 'Data pengajuan ini sudah diverifikasi.',
+                'data' => [
+                    ...$pengajuan->load(['user', 'yudisiumEvent', 'checkedBy'])->toArray(),
+                    'berita_acara_id' => $pengajuan->beritaAcaraTerakhir()?->id,
+                ],
+            ]);
         }
 
-        if ($pengajuan->dataBeritaAcara?->status_bebas_pelanggaran === false) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Mahasiswa belum bebas pelanggaran (misalnya sedang skorsing), pengajuan tidak dapat di-checklist.',
-            ], 409);
+        if ($pengajuan->status === PengajuanYudisium::STATUS_DIKONFIRMASI_MAHASISWA) {
+            $pengajuan->update([
+                'status' => PengajuanYudisium::STATUS_FINAL_CHECKED,
+                'checked_akademik_by' => $request->user()->id,
+            ]);
+            $beritaAcara = $pengajuan->beritaAcaraTerakhir();
+        } else {
+            if ($pengajuan->status !== PengajuanYudisium::STATUS_CHECKING_AKADEMIK || ! $pengajuan->dataBeritaAcara) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Hanya pengajuan yang data penilaiannya sudah diisi atau sudah dikonfirmasi mahasiswa yang dapat di-checklist.',
+                ], 409);
+            }
+
+            if ($pengajuan->dataBeritaAcara->status_bebas_pelanggaran === false) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Mahasiswa belum bebas pelanggaran (misalnya sedang skorsing), pengajuan tidak dapat di-checklist.',
+                ], 409);
+            }
+
+            $beritaAcara = DB::transaction(function () use ($pengajuan, $request) {
+                $pengajuan->update([
+                    'status' => PengajuanYudisium::STATUS_TERVERIFIKASI,
+                    'checked_akademik_by' => $request->user()->id,
+                ]);
+
+                return $this->verifikasi->masukkanKeBeritaAcara($pengajuan);
+            });
         }
 
         $pengajuan->load(['user.programStudi']);
-
-        $beritaAcara = DB::transaction(function () use ($pengajuan, $request) {
-            $pengajuan->update([
-                'status' => 'final_checked_akademik',
-                'checked_akademik_by' => $request->user()->id,
-            ]);
-
-            return $this->verifikasi->masukkanKeBeritaAcara($pengajuan);
-        });
 
         $namaMahasiswa = $pengajuan->user->nama ?? 'Unknown';
         $namaProdi = $pengajuan->user->programStudi?->label() ?? 'Unknown';
@@ -254,5 +284,29 @@ class StafAkademikPengajuanController extends Controller
                 'berita_acara_id' => $beritaAcara?->id,
             ],
         ]);
+    }
+
+    /**
+     * FE membutuhkan ID BA per baris untuk kirim draft dan mengajukan BA. Pengajuan yang belum
+     * masuk BA diberi BA draft prodi dan periodenya, supaya draft bisa dikirim per mahasiswa.
+     *
+     * @param  Collection<int, PengajuanYudisium>  $pengajuan
+     */
+    private function lampirkanBeritaAcara(Collection $pengajuan): void
+    {
+        $draftPerProdi = BeritaAcara::query()
+            ->whereIn('yudisium_event_id', $pengajuan->pluck('yudisium_event_id')->unique())
+            ->whereIn('status', BeritaAcara::STATUS_BISA_DIUBAH)
+            ->get()
+            ->keyBy(fn (BeritaAcara $beritaAcara) => "{$beritaAcara->yudisium_event_id}-{$beritaAcara->program_studi_id}");
+
+        $pengajuan->each(function (PengajuanYudisium $item) use ($draftPerProdi) {
+            $beritaAcara = $item->beritaAcara->sortByDesc('id')->first()
+                ?? $draftPerProdi->get("{$item->yudisium_event_id}-{$item->user?->program_studi_id}");
+
+            $item->setAttribute('berita_acara_id', $beritaAcara?->id);
+            $item->setAttribute('berita_acara_status', $beritaAcara?->status);
+            $item->unsetRelation('beritaAcara');
+        });
     }
 }

@@ -161,7 +161,7 @@ test('staf akademik can checklist pengajuan', function () {
 
     $this->assertDatabaseHas('pengajuan_yudisium', [
         'id' => $this->pengajuan->id,
-        'status' => 'final_checked_akademik',
+        'status' => 'verified_akademik',
         'checked_akademik_by' => $this->stafAkademik->id,
     ]);
 });
@@ -202,7 +202,7 @@ test('allows checklist when mahasiswa is bebas pelanggaran', function () {
     $response = $this->postJson('/api/staf-akademik/pengajuan/'.$this->pengajuan->id.'/checklist');
 
     $response->assertOk();
-    expect($this->pengajuan->fresh()->status)->toBe('final_checked_akademik');
+    expect($this->pengajuan->fresh()->status)->toBe('verified_akademik');
 });
 
 test('cannot checklist before penilaian is filled', function () {

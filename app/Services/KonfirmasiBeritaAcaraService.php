@@ -8,6 +8,7 @@ use App\Models\NotificationLog;
 use App\Models\PengajuanYudisium;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Konfirmasi data mahasiswa di dalam BA (usulan T-13): staf mengirim draft (STF-15),
@@ -37,22 +38,8 @@ class KonfirmasiBeritaAcaraService
             throw new AksiDitolakException('Berita acara belum berisi mahasiswa.', 422);
         }
 
-        $beritaAcara->pengajuan()->updateExistingPivot($belumDikonfirmasi->all(), [
-            'status_konfirmasi' => BeritaAcara::KONFIRMASI_MENUNGGU,
-            'dikonfirmasi_at' => null,
-        ]);
-
-        $beritaAcara->update(['draft_dikirim_at' => now()]);
-
         $beritaAcara->pengajuan()->with('user')->whereIn('pengajuan_yudisium.id', $belumDikonfirmasi)->get()
-            ->each(fn (PengajuanYudisium $pengajuan) => $this->notifikasi->kirim(
-                $pengajuan->user,
-                NotificationLog::JENIS_DRAFT_BA_DIKIRIM,
-                'Draft berita acara yudisium siap dikonfirmasi',
-                'Draft berita acara yudisium prodi kamu sudah dikirim staf akademik. Periksa data kamu, lalu konfirmasi atau kirim catatan revisi.',
-                $pengajuan,
-                $beritaAcara,
-            ));
+            ->each(fn (PengajuanYudisium $pengajuan) => $this->tungguKonfirmasi($beritaAcara, $pengajuan));
 
         $this->pencatat->catat(
             $staf,
@@ -60,6 +47,55 @@ class KonfirmasiBeritaAcaraService
             'perubahan_data',
             $beritaAcara,
             'Draft berita acara dikirim ke '.$beritaAcara->pengajuan()->count().' mahasiswa untuk dikonfirmasi',
+        );
+
+        return $beritaAcara;
+    }
+
+    /**
+     * Kirim draft ke satu mahasiswa (alur FE): pengajuan yang datanya sudah diisi masuk ke BA
+     * prodinya, lalu menunggu konfirmasi. Dipakai juga oleh tandai benar dan kirim ulang
+     * setelah mahasiswa mengirim catatan revisi.
+     */
+    public function kirimDraftMahasiswa(User $staf, BeritaAcara $beritaAcara, PengajuanYudisium $pengajuan): BeritaAcara
+    {
+        $this->pastikanBisaDiubah($beritaAcara);
+        $pengajuan->loadMissing(['user', 'dataBeritaAcara']);
+
+        if ($pengajuan->yudisium_event_id !== $beritaAcara->yudisium_event_id
+            || $pengajuan->user?->program_studi_id !== $beritaAcara->program_studi_id) {
+            throw new AksiDitolakException('Mahasiswa ini bukan bagian dari berita acara prodi dan periode tersebut.', 422);
+        }
+
+        $bisaDikirim = [
+            PengajuanYudisium::STATUS_CHECKING_AKADEMIK,
+            PengajuanYudisium::STATUS_TERVERIFIKASI,
+            PengajuanYudisium::STATUS_MENUNGGU_KONFIRMASI,
+            PengajuanYudisium::STATUS_REVISI_MAHASISWA,
+        ];
+
+        if (! in_array($pengajuan->status, $bisaDikirim, true)) {
+            throw new AksiDitolakException("Draft tidak dapat dikirim untuk pengajuan berstatus {$pengajuan->status}.");
+        }
+
+        // Konfirmasi mahasiswa mengunci data, jadi atribut BA harus lengkap sebelum draft dikirim
+        if (! $pengajuan->dataBeritaAcara?->isLengkap()) {
+            throw new AksiDitolakException('Lengkapi atribut berita acara mahasiswa ini terlebih dahulu.', 422);
+        }
+
+        if ($pengajuan->dataBeritaAcara->status_bebas_pelanggaran === false) {
+            throw new AksiDitolakException('Mahasiswa belum bebas pelanggaran, draft tidak dapat dikirim.');
+        }
+
+        $beritaAcara->pengajuan()->syncWithoutDetaching([$pengajuan->id]);
+        $this->tungguKonfirmasi($beritaAcara, $pengajuan);
+
+        $this->pencatat->catat(
+            $staf,
+            'berita_acara',
+            'perubahan_data',
+            $beritaAcara,
+            "Draft berita acara dikirim ke {$pengajuan->user?->nama} untuk dikonfirmasi",
         );
 
         return $beritaAcara;
@@ -74,10 +110,13 @@ class KonfirmasiBeritaAcaraService
             throw new AksiDitolakException('Data kamu di berita acara sudah dikonfirmasi.');
         }
 
-        $beritaAcara->pengajuan()->updateExistingPivot($pengajuan->id, [
-            'status_konfirmasi' => BeritaAcara::KONFIRMASI_DIKONFIRMASI,
-            'dikonfirmasi_at' => now(),
-        ]);
+        DB::transaction(function () use ($beritaAcara, $pengajuan) {
+            $beritaAcara->pengajuan()->updateExistingPivot($pengajuan->id, [
+                'status_konfirmasi' => BeritaAcara::KONFIRMASI_DIKONFIRMASI,
+                'dikonfirmasi_at' => now(),
+            ]);
+            $pengajuan->update(['status' => PengajuanYudisium::STATUS_DIKONFIRMASI_MAHASISWA]);
+        });
 
         $this->pencatat->catat(
             $mahasiswa,
@@ -101,11 +140,14 @@ class KonfirmasiBeritaAcaraService
             throw new AksiDitolakException('Data sudah dikonfirmasi, catatan revisi tidak dapat dikirim.');
         }
 
-        $beritaAcara->pengajuan()->updateExistingPivot($pengajuan->id, [
-            'status_konfirmasi' => BeritaAcara::KONFIRMASI_PERLU_REVISI,
-            'catatan_revisi' => $catatan,
-            'catatan_revisi_at' => now(),
-        ]);
+        DB::transaction(function () use ($beritaAcara, $pengajuan, $catatan) {
+            $beritaAcara->pengajuan()->updateExistingPivot($pengajuan->id, [
+                'status_konfirmasi' => BeritaAcara::KONFIRMASI_PERLU_REVISI,
+                'catatan_revisi' => $catatan,
+                'catatan_revisi_at' => now(),
+            ]);
+            $pengajuan->update(['status' => PengajuanYudisium::STATUS_REVISI_MAHASISWA]);
+        });
 
         $this->pencatat->catat(
             $mahasiswa,
@@ -134,11 +176,22 @@ class KonfirmasiBeritaAcaraService
             'status_konfirmasi' => BeritaAcara::KONFIRMASI_MENUNGGU,
             'dikonfirmasi_at' => null,
         ]);
+
+        $perluKonfirmasiUlang = [
+            PengajuanYudisium::STATUS_DIKONFIRMASI_MAHASISWA,
+            PengajuanYudisium::STATUS_REVISI_MAHASISWA,
+            PengajuanYudisium::STATUS_FINAL_CHECKED,
+        ];
+
+        if (in_array($pengajuan->status, $perluKonfirmasiUlang, true)) {
+            $pengajuan->update(['status' => PengajuanYudisium::STATUS_MENUNGGU_KONFIRMASI]);
+        }
     }
 
     /**
-     * Syarat: draft sudah dikirim, nomor dan tanggal dokumen terisi, semua atribut lengkap,
-     * semua mahasiswa konfirmasi, dan semua pengajuan dari periode yang sama dengan BA.
+     * Syarat: draft sudah dikirim, semua atribut lengkap, semua mahasiswa konfirmasi, dan
+     * semua pengajuan dari periode yang sama dengan BA. Nomor dan tanggal dokumen boleh
+     * disimpan setelah diajukan (alur FE).
      */
     public function ajukanKeKaprodi(User $staf, BeritaAcara $beritaAcara): BeritaAcara
     {
@@ -152,10 +205,6 @@ class KonfirmasiBeritaAcaraService
 
         if ($beritaAcara->draft_dikirim_at === null) {
             throw new AksiDitolakException('Draft berita acara belum dikirim ke mahasiswa.', 422);
-        }
-
-        if (blank($beritaAcara->nomor_surat) || $beritaAcara->tanggal_surat === null) {
-            throw new AksiDitolakException('Isi dan simpan nomor serta tanggal dokumen berita acara terlebih dahulu.', 422);
         }
 
         $masalah = $this->masalahPengajuan($beritaAcara, $mahasiswa);
@@ -237,6 +286,28 @@ class KonfirmasiBeritaAcaraService
         }
 
         return $beritaAcara;
+    }
+
+    /**
+     * Tandai mahasiswa menunggu konfirmasi di BA dan di status pengajuannya, lalu kirim email.
+     */
+    private function tungguKonfirmasi(BeritaAcara $beritaAcara, PengajuanYudisium $pengajuan): void
+    {
+        $beritaAcara->pengajuan()->updateExistingPivot($pengajuan->id, [
+            'status_konfirmasi' => BeritaAcara::KONFIRMASI_MENUNGGU,
+            'dikonfirmasi_at' => null,
+        ]);
+        $pengajuan->update(['status' => PengajuanYudisium::STATUS_MENUNGGU_KONFIRMASI]);
+        $beritaAcara->update(['draft_dikirim_at' => now()]);
+
+        $this->notifikasi->kirim(
+            $pengajuan->user,
+            NotificationLog::JENIS_DRAFT_BA_DIKIRIM,
+            'Draft berita acara yudisium siap dikonfirmasi',
+            'Draft berita acara yudisium prodi kamu sudah dikirim staf akademik. Periksa data kamu, lalu konfirmasi atau kirim catatan revisi.',
+            $pengajuan,
+            $beritaAcara,
+        );
     }
 
     private function pastikanBisaDiubah(BeritaAcara $beritaAcara): void

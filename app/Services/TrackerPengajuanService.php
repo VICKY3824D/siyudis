@@ -62,7 +62,7 @@ class TrackerPengajuanService
             $flags[] = self::FLAG_UNDUH_BA;
         } elseif ($beritaAcara && isset(self::TAHAP_APPROVAL[$beritaAcara->status])) {
             $tahapAktif = self::TAHAP_APPROVAL[$beritaAcara->status];
-        } elseif ($beritaAcara || $pengajuan->status === 'final_checked_akademik') {
+        } elseif ($beritaAcara || in_array($pengajuan->status, ['verified_akademik', 'final_checked_akademik'], true)) {
             $tahapAktif = 3;
             $keterangan = $this->keteranganDraft($beritaAcara);
 

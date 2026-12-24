@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateBeritaAcaraRequest;
 use App\Http\Resources\BeritaAcaraStafResource;
 use App\Models\BeritaAcara;
 use App\Models\BeritaAcaraApproval;
+use App\Models\PengajuanYudisium;
 use App\Models\User;
 use App\Services\KonfirmasiBeritaAcaraService;
 use App\Services\PencatatRiwayat;
@@ -86,11 +87,53 @@ class StafAkademikBeritaAcaraController extends Controller
     /**
      * Kirim draft BA ke semua mahasiswa di dalamnya untuk dikonfirmasi (STF-15, usulan T-13).
      */
+    /**
+     * Kirim draft ke semua mahasiswa di BA, atau ke satu mahasiswa kalau pengajuan_id dikirim (alur FE).
+     */
     public function kirimDraft(Request $request, BeritaAcara $beritaAcara): JsonResponse
     {
-        $this->konfirmasi->kirimDraft($request->user(), $beritaAcara);
+        $request->validate(['pengajuan_id' => ['nullable', 'integer', 'exists:pengajuan_yudisium,id']]);
+
+        if ($request->filled('pengajuan_id')) {
+            DB::transaction(fn () => $this->konfirmasi->kirimDraftMahasiswa(
+                $request->user(),
+                $beritaAcara,
+                PengajuanYudisium::findOrFail($request->integer('pengajuan_id')),
+            ));
+        } else {
+            $this->konfirmasi->kirimDraft($request->user(), $beritaAcara);
+        }
 
         return $this->show($beritaAcara->refresh());
+    }
+
+    /**
+     * Ajukan BA draft prodi dan periode ke Kaprodi saat FE belum mengetahui ID BA-nya. Syaratnya
+     * sama dengan ajukan biasa; pengajuan_ids dari FE tidak dipakai karena isi BA dari server.
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $request->validate([
+            'yudisium_event_id' => ['required', 'integer', 'exists:yudisium_events,id'],
+            'program_studi_id' => ['required', 'integer', 'exists:program_studi,id'],
+        ]);
+
+        $beritaAcara = BeritaAcara::query()
+            ->where('yudisium_event_id', $request->integer('yudisium_event_id'))
+            ->where('program_studi_id', $request->integer('program_studi_id'))
+            ->whereIn('status', BeritaAcara::STATUS_BISA_DIUBAH)
+            ->first();
+
+        if (! $beritaAcara) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Berita acara draft untuk prodi dan periode ini tidak ditemukan.',
+            ], 404);
+        }
+
+        $this->konfirmasi->ajukanKeKaprodi($request->user(), $beritaAcara);
+
+        return $this->show($beritaAcara->refresh())->setStatusCode(201);
     }
 
     /**
@@ -134,18 +177,11 @@ class StafAkademikBeritaAcaraController extends Controller
 
     public function update(UpdateBeritaAcaraRequest $request, BeritaAcara $beritaAcara): JsonResponse
     {
-        // Nomor, tanggal, dan periode terkunci sejak diajukan ke Kaprodi; BA terbit dikunci total (STF-09, K-37)
+        // BA terbit dikunci total (STF-09, K-37). Nomor dan tanggal boleh disimpan setelah diajukan (alur FE)
         if ($beritaAcara->isTerbit()) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Berita acara sudah terbit dan tidak dapat diubah.',
-            ], 409);
-        }
-
-        if (! in_array($beritaAcara->status, BeritaAcara::STATUS_BISA_DIUBAH, true)) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Nomor, tanggal, dan periode berita acara terkunci setelah diajukan ke Kaprodi.',
             ], 409);
         }
 
