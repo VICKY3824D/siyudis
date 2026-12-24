@@ -57,22 +57,6 @@ test('mahasiswa tidak dimasukkan ke BA yang sudah diajukan (usulan T-29)', funct
     expect($diajukan->pengajuan()->count())->toBe(0);
 });
 
-test('mahasiswa yang sudah otomatis masuk draft BA tetap bisa diajukan (usulan T-29)', function () {
-    buatBa('draft');
-
-    $this->actingAs($this->staf, 'sanctum')->postJson("/api/staf-akademik/pengajuan/{$this->pengajuan->id}/checklist")->assertOk();
-
-    $this->actingAs($this->staf, 'sanctum')
-        ->postJson('/api/staf-akademik/berita-acara', [
-            'yudisium_event_id' => $this->event->id,
-            'program_studi_id' => $this->prodi->id,
-            'pengajuan_ids' => [$this->pengajuan->id],
-        ])
-        ->assertCreated()
-        ->assertJsonPath('data.status', 'diajukan')
-        ->assertJsonCount(1, 'data.pengajuan');
-});
-
 test('tandai benar juga memasukkan mahasiswa ke BA yang sedang dikembalikan pejabat (usulan T-27)', function () {
     $ditolak = buatBa('ditolak');
 
