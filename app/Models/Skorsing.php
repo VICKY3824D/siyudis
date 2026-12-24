@@ -5,12 +5,14 @@ namespace App\Models;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\SkorsingFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Mahasiswa yang dikeluarkan dari draft BA karena skorsing (STF-19). Tidak bisa dibatalkan.
+ * Skorsing mahasiswa, dari draft BA (STF-19) atau popout super admin. Durasi bisa diubah dan
+ * skorsing bisa dicabut selama masih berjalan (alur FE).
  */
 class Skorsing extends Model
 {
@@ -63,6 +65,14 @@ class Skorsing extends Model
     public function tanggalBerakhirTeks(): string
     {
         return $this->tanggal_berakhir->locale('id')->translatedFormat('j F Y');
+    }
+
+    /**
+     * @param  Builder<Skorsing>  $query
+     */
+    public function scopeBerjalan(Builder $query): void
+    {
+        $query->whereDate('tanggal_berakhir', '>', today());
     }
 
     public function sudahBerakhir(): bool
