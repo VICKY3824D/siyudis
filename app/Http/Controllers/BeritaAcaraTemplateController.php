@@ -48,13 +48,7 @@ class BeritaAcaraTemplateController extends Controller
     {
         return response()->json([
             'status' => 'success',
-            'data' => [
-                'template' => $prodi->berita_acara_template,
-                'status_template' => $prodi->berita_acara_template ? 'aktif' : 'default',
-                'versi' => $prodi->berita_acara_template_versi,
-                'allowed_placeholders' => self::ALLOWED_PLACEHOLDERS,
-                'required_placeholders' => self::REQUIRED_PLACEHOLDERS,
-            ],
+            'data' => $this->dataTemplate($prodi),
         ]);
     }
 
@@ -95,6 +89,7 @@ class BeritaAcaraTemplateController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'template' => 'nullable|string',
+            'file_name' => 'nullable|string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -142,19 +137,40 @@ class BeritaAcaraTemplateController extends Controller
 
         // Tiap perubahan template menaikkan versi; BA terbit menyimpan versi yang dipakai (K-23)
         if ($template !== $prodi->berita_acara_template) {
-            $prodi->update([
-                'berita_acara_template' => $template,
-                'berita_acara_template_versi' => $prodi->berita_acara_template_versi + 1,
-            ]);
+            $prodi->berita_acara_template = $template;
+            $prodi->berita_acara_template_versi++;
+        }
+
+        // Kembali ke template bawaan menghapus metadata file. Unggah ulang isi yang sama
+        // dengan nama file lain hanya memperbarui metadata, tanpa menaikkan versi.
+        $fileName = $template === null ? null : ($request->input('file_name') ?? $prodi->berita_acara_template_file_name);
+        $prodi->berita_acara_template_file_name = $fileName;
+
+        if ($prodi->isDirty()) {
+            $prodi->berita_acara_template_updated_at = $template === null ? null : now();
+            $prodi->save();
         }
 
         return response()->json([
             'status' => 'success',
             'message' => 'Template berita acara berhasil diperbarui',
-            'data' => [
-                'template' => $prodi->fresh()->berita_acara_template,
-                'versi' => $prodi->fresh()->berita_acara_template_versi,
-            ],
+            'data' => $this->dataTemplate($prodi),
         ]);
+    }
+
+    /**
+     * @return array{template: ?string, file_name: ?string, updated_at: ?string, status_template: string, versi: int, allowed_placeholders: list<string>, required_placeholders: list<string>}
+     */
+    private function dataTemplate(ProgramStudi $prodi): array
+    {
+        return [
+            'template' => $prodi->berita_acara_template,
+            'file_name' => $prodi->berita_acara_template_file_name,
+            'updated_at' => $prodi->berita_acara_template_updated_at?->toJSON(),
+            'status_template' => $prodi->berita_acara_template ? 'aktif' : 'default',
+            'versi' => $prodi->berita_acara_template_versi,
+            'allowed_placeholders' => self::ALLOWED_PLACEHOLDERS,
+            'required_placeholders' => self::REQUIRED_PLACEHOLDERS,
+        ];
     }
 }
