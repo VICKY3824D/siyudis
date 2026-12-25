@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -223,5 +224,21 @@ class User extends Authenticatable
     public function isPejabat(): bool
     {
         return in_array($this->role?->name, self::ROLE_JABATAN, true);
+    }
+
+    /**
+     * Alias nama untuk halaman FE yang membaca user.name (tabel mahasiswa di halaman Kaprodi/Manit/Kadep).
+     */
+    protected function name(): Attribute
+    {
+        return Attribute::get(fn (): ?string => $this->nama);
+    }
+
+    /**
+     * Alias NIM untuk halaman FE yang membaca user.nim.
+     */
+    protected function nim(): Attribute
+    {
+        return Attribute::get(fn (): ?string => $this->nomor_induk);
     }
 }
