@@ -12,14 +12,15 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Siklus periode yudisium (STF-02): periode langsung aktif, hanya satu periode
- * aktif, dan draft BA untuk keempat prodi dibuat dalam transaksi yang sama.
+ * Siklus periode yudisium (STF-02): periode langsung aktif, beberapa periode boleh aktif
+ * asal tanggalnya tidak bertabrakan, form yang dipakai otomatis form terbaru, dan draft BA
+ * untuk keempat prodi dibuat dalam transaksi yang sama.
  */
 class YudisiumEventService
 {
     public const OVERLAP_MESSAGE = 'Event aktif tumpang tindih dengan periode yudisium lain';
 
-    public const MASIH_ADA_PERIODE_AKTIF = 'Masih ada periode yudisium aktif. Tutup periode tersebut terlebih dahulu.';
+    public const BELUM_ADA_FORM = 'Belum ada form pendaftaran. Buat form terlebih dahulu.';
 
     /** @var list<string> */
     public const KODE_PRODI = ['TRPL', 'TRI', 'TRE', 'TRIK'];
@@ -33,12 +34,14 @@ class YudisiumEventService
     {
         $data['is_active'] = true;
 
-        $this->pastikanTidakAdaPeriodeAktifLain(null, $data['tgl_buka'], $data['tgl_tutup']);
+        $this->pastikanTidakBertabrakan(null, $data['tgl_buka'], $data['tgl_tutup']);
 
+        $formTerbaru = Form::query()->where('is_snapshot', false)->latest('id')->first()
+            ?? throw new AksiDitolakException(self::BELUM_ADA_FORM, 422);
         $programStudi = $this->ambilProdiWajib();
 
-        $event = DB::transaction(function () use ($pelaku, $data, $programStudi) {
-            $data['form_id'] = $this->snapshotForm((int) $data['form_id'])->id;
+        $event = DB::transaction(function () use ($pelaku, $data, $programStudi, $formTerbaru) {
+            $data['form_id'] = $formTerbaru->buatSnapshot()->id;
             $event = YudisiumEvent::create($data);
 
             foreach ($programStudi as $prodi) {
@@ -75,7 +78,7 @@ class YudisiumEventService
         $akanAktif = array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $event->is_active;
 
         if ($akanAktif) {
-            $this->pastikanTidakAdaPeriodeAktifLain(
+            $this->pastikanTidakBertabrakan(
                 $event,
                 $data['tgl_buka'] ?? $event->tgl_buka,
                 $data['tgl_tutup'] ?? $event->tgl_tutup,
@@ -110,32 +113,20 @@ class YudisiumEventService
     }
 
     /**
-     * Periode memakai salinan form, sehingga perubahan form builder berlaku mulai
-     * periode berikutnya (usulan T-21). Snapshot yang dipilih langsung tidak disalin lagi.
+     * Periode aktif lain boleh ada, asal rentang tanggalnya tidak bertabrakan.
      */
-    private function snapshotForm(int $formId): Form
+    private function pastikanTidakBertabrakan(?YudisiumEvent $kecuali, mixed $tglBuka, mixed $tglTutup): void
     {
-        $form = Form::findOrFail($formId);
-
-        return $form->is_snapshot ? $form : $form->buatSnapshot();
-    }
-
-    private function pastikanTidakAdaPeriodeAktifLain(?YudisiumEvent $kecuali, mixed $tglBuka, mixed $tglTutup): void
-    {
-        $periodeAktif = YudisiumEvent::query()
+        $tumpangTindih = YudisiumEvent::query()
             ->where('is_active', true)
-            ->when($kecuali, fn ($query) => $query->whereKeyNot($kecuali->id));
-
-        if (! (clone $periodeAktif)->exists()) {
-            return;
-        }
-
-        $tumpangTindih = (clone $periodeAktif)
+            ->when($kecuali, fn ($query) => $query->whereKeyNot($kecuali->id))
             ->where('tgl_buka', '<=', $tglTutup)
             ->where('tgl_tutup', '>=', $tglBuka)
             ->exists();
 
-        throw new AksiDitolakException($tumpangTindih ? self::OVERLAP_MESSAGE : self::MASIH_ADA_PERIODE_AKTIF);
+        if ($tumpangTindih) {
+            throw new AksiDitolakException(self::OVERLAP_MESSAGE);
+        }
     }
 
     /**

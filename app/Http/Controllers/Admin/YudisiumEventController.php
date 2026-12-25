@@ -26,7 +26,7 @@ class YudisiumEventController extends Controller
             $query->where('is_active', $request->boolean('is_active'));
         }
 
-        $events = $query->latest('id')->get();
+        $events = $query->urutanUtama()->get();
 
         return response()->json([
             'status' => 'success',
@@ -35,7 +35,7 @@ class YudisiumEventController extends Controller
     }
 
     /**
-     * Membuat periode yudisium baru (langsung aktif, hanya satu periode aktif).
+     * Membuat periode yudisium baru (langsung aktif, memakai salinan form terbaru).
      */
     public function store(StoreYudisiumEventRequest $request): JsonResponse
     {

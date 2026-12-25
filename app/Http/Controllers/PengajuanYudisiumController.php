@@ -265,9 +265,29 @@ class PengajuanYudisiumController extends Controller
             'data' => [
                 ...$pengajuan->toArray(),
                 ...$this->infoSkorsing($pengajuan),
+                ...$this->infoDaftarUlang($pengajuan),
                 'tracker' => $this->tracker->untuk($pengajuan),
             ],
         ]);
+    }
+
+    /**
+     * FE memakai bisa_mengajukan untuk membuka form pendaftaran baru walau mahasiswa sudah punya
+     * pengajuan (daftar ulang), dan is_post_suspension untuk banner daftar ulang setelah skorsing.
+     *
+     * @return array{bisa_mengajukan: bool, is_post_suspension: bool}
+     */
+    private function infoDaftarUlang(PengajuanYudisium $pengajuan): array
+    {
+        $periode = YudisiumEvent::periodeUtama();
+        $bisaMengajukan = $periode !== null
+            && $periode->isSedangBerlangsung()
+            && $pengajuan->bolehDaftarUlangDi($periode);
+
+        return [
+            'bisa_mengajukan' => $bisaMengajukan,
+            'is_post_suspension' => $bisaMengajukan && $pengajuan->status === PengajuanYudisium::STATUS_SKORSING,
+        ];
     }
 
     /**

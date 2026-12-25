@@ -67,6 +67,10 @@ class KonfirmasiBeritaAcaraService
             throw new AksiDitolakException('Mahasiswa ini bukan bagian dari berita acara prodi dan periode tersebut.', 422);
         }
 
+        if ($pengajuan->sudahDigantiPendaftaranBaru()) {
+            throw new AksiDitolakException('Mahasiswa ini sudah mendaftar ulang; pengajuan lama hanya riwayat.');
+        }
+
         $bisaDikirim = [
             PengajuanYudisium::STATUS_CHECKING_AKADEMIK,
             PengajuanYudisium::STATUS_TERVERIFIKASI,
@@ -213,10 +217,15 @@ class KonfirmasiBeritaAcaraService
             throw new AksiDitolakException('Berita acara belum bisa dikirim ke Kaprodi.', 422, ['masalah' => $masalah]);
         }
 
+        $programStudi = $beritaAcara->programStudi;
+
+        // Template dikunci di sini: yang disetujui pejabat sama dengan yang terbit
         $beritaAcara->update([
             'status' => 'diajukan',
             'diajukan_by' => $staf->id,
             'diajukan_at' => now(),
+            'template_html' => $programStudi->berita_acara_template ?? BeritaAcaraBuilder::templateBawaan(),
+            'template_versi' => $programStudi->berita_acara_template_versi,
         ]);
 
         $this->pencatat->catat(

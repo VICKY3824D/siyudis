@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\BeritaAcara;
 use App\Models\Form;
 use App\Models\FormField;
 use App\Models\PengajuanYudisium;
@@ -113,3 +114,58 @@ test('dashboard menampilkan info skorsing dan tombol daftar ulang setelah skorsi
     'masih skorsing' => ['2027-04-10', false],
     'skorsing selesai' => ['2027-03-10', true],
 ]);
+
+test('pengajuan saya memberi tahu FE kapan form daftar ulang boleh dibuka', function (string $berakhir, bool $bisaMengajukan) {
+    skorsingBerakhir($berakhir);
+
+    $this->actingAs($this->mahasiswa, 'sanctum')->getJson('/api/pengajuan/me')
+        ->assertOk()
+        ->assertJsonPath('data.bisa_mengajukan', $bisaMengajukan)
+        ->assertJsonPath('data.is_post_suspension', $bisaMengajukan)
+        ->assertJsonPath('data.is_skorsing', ! $bisaMengajukan);
+})->with([
+    'skorsing selesai' => ['2027-03-01', true],
+    'masih skorsing' => ['2027-04-01', false],
+]);
+
+test('pengajuan dikembalikan yang tidak diperbaiki sampai periodenya tutup boleh daftar ulang', function (bool $periodeLamaMasihBuka, int $status) {
+    $this->pengajuanLama->update(['status' => 'dikembalikan']);
+    $this->periodeLama->update([
+        'is_active' => $periodeLamaMasihBuka,
+        'tgl_buka' => now()->subMonth(),
+        'tgl_tutup' => $periodeLamaMasihBuka ? now()->addDay() : now()->subDay(),
+    ]);
+
+    daftarUlang($this->periodeBaru)->assertStatus($status);
+})->with([
+    'periode lama sudah tutup' => [false, 201],
+    'periode lama masih buka' => [true, 409],
+]);
+
+test('pengajuan yang ditandai benar setelah BA prodinya diajukan boleh daftar ulang', function (string $statusLama, bool $masukBa, int $status) {
+    $this->pengajuanLama->update(['status' => $statusLama]);
+
+    if ($masukBa) {
+        BeritaAcara::factory()->create([
+            'yudisium_event_id' => $this->periodeLama->id,
+            'program_studi_id' => $this->mahasiswa->program_studi_id,
+        ])->pengajuan()->attach($this->pengajuanLama->id);
+    }
+
+    daftarUlang($this->periodeBaru)->assertStatus($status);
+})->with([
+    'tidak masuk BA' => ['verified_akademik', false, 201],
+    'sudah masuk BA' => ['verified_akademik', true, 409],
+    'checklist akhir lama tanpa BA' => ['final_checked_akademik', false, 201],
+]);
+
+test('pengajuan lama yang sudah diganti pendaftaran baru tidak bisa di-checklist lagi', function () {
+    $this->pengajuanLama->update(['status' => 'verified_akademik']);
+    daftarUlang($this->periodeBaru)->assertCreated();
+    $staf = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'staf_akademik'])->id]);
+
+    $this->actingAs($staf, 'sanctum')
+        ->postJson("/api/staf-akademik/pengajuan/{$this->pengajuanLama->id}/checklist")
+        ->assertConflict()
+        ->assertJsonPath('message', 'Mahasiswa ini sudah mendaftar ulang; pengajuan lama hanya riwayat.');
+});

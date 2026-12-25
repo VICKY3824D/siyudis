@@ -8,6 +8,7 @@ use App\Http\Resources\MahasiswaBeritaAcaraResource;
 use App\Models\BeritaAcara;
 use App\Models\BeritaAcaraApproval;
 use App\Models\User;
+use App\Models\YudisiumEvent;
 use App\Services\BeritaAcaraApprovalService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -60,7 +61,7 @@ abstract class PejabatBeritaAcaraController extends Controller
             ->when(
                 $request->filled('yudisium_event_id'),
                 fn (Builder $query) => $query->where('yudisium_event_id', $request->integer('yudisium_event_id')),
-                fn (Builder $query) => $query->whereHas('yudisiumEvent', fn (Builder $event) => $event->where('is_active', true)),
+                fn (Builder $query) => $query->where('yudisium_event_id', YudisiumEvent::periodeUtama()?->id),
             );
 
         $this->batasiAkses($request, $query);

@@ -15,8 +15,7 @@ class BeritaAcaraBuilder
 
         $programStudi = $beritaAcara->programStudi;
 
-        $template = $programStudi->berita_acara_template
-            ?? file_get_contents(resource_path('views/berita-acara/default.blade.php'));
+        $template = $this->templateUntuk($beritaAcara);
 
         $mahasiswaList = $beritaAcara->pengajuan()
             ->with(['user', 'dataBeritaAcara'])
@@ -43,6 +42,24 @@ class BeritaAcaraBuilder
         ];
 
         return str_replace(array_keys($replacements), array_values($replacements), $template);
+    }
+
+    /**
+     * BA yang masih bisa diubah memakai template prodi terbaru; setelah diajukan ke Kaprodi
+     * memakai salinan yang dikunci saat itu.
+     */
+    private function templateUntuk(BeritaAcara $beritaAcara): string
+    {
+        if ($beritaAcara->template_html !== null && ! in_array($beritaAcara->status, BeritaAcara::STATUS_BISA_DIUBAH, true)) {
+            return $beritaAcara->template_html;
+        }
+
+        return $beritaAcara->programStudi->berita_acara_template ?? self::templateBawaan();
+    }
+
+    public static function templateBawaan(): string
+    {
+        return file_get_contents(resource_path('views/berita-acara/default.blade.php'));
     }
 
     /**

@@ -18,7 +18,7 @@ class MahasiswaDashboardController extends Controller
      */
     public function __invoke(Request $request): JsonResponse
     {
-        $periode = YudisiumEvent::where('is_active', true)->latest('id')->first();
+        $periode = YudisiumEvent::periodeUtama();
         $pengajuan = PengajuanYudisium::where('user_id', $request->user()->id)->latest('id')->first();
         $beritaAcara = $pengajuan?->beritaAcaraTerakhir();
 

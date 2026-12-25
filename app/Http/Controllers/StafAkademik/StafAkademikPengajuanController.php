@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
 
 class StafAkademikPengajuanController extends Controller
 {
+    public const SUDAH_DIGANTI = 'Mahasiswa ini sudah mendaftar ulang; pengajuan lama hanya riwayat.';
+
     public function __construct(
         private PencatatRiwayat $pencatat,
         private VerifikasiPengajuanService $verifikasi,
@@ -214,6 +216,13 @@ class StafAkademikPengajuanController extends Controller
      */
     public function checklist(Request $request, PengajuanYudisium $pengajuan): JsonResponse
     {
+        if ($pengajuan->sudahDigantiPendaftaranBaru()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => self::SUDAH_DIGANTI,
+            ], 409);
+        }
+
         $sudahDiverifikasi = [
             PengajuanYudisium::STATUS_TERVERIFIKASI,
             PengajuanYudisium::STATUS_MENUNGGU_KONFIRMASI,

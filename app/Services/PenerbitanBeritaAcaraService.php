@@ -29,11 +29,11 @@ class PenerbitanBeritaAcaraService
 
         $beritaAcara->loadMissing('programStudi');
 
-        // Versi template yang dipakai disimpan; ganti template tidak mengubah BA ini (K-23, usulan K-19)
+        // Versi template dikunci saat diajukan; BA lama tanpa kunci memakai versi prodi saat ini
         $beritaAcara->forceFill([
             'pdf_path' => $path,
             'terbit_at' => $beritaAcara->terbit_at ?? now(),
-            'template_versi' => $beritaAcara->programStudi->berita_acara_template_versi,
+            'template_versi' => $beritaAcara->template_versi ?? $beritaAcara->programStudi->berita_acara_template_versi,
         ])->save();
 
         return $beritaAcara;

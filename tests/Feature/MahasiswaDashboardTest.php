@@ -124,3 +124,17 @@ test('detail pengajuan sendiri menyertakan tracker (MHS-05)', function () {
         ->assertOk()
         ->assertJsonPath('data.tracker.tahap_aktif', 2);
 });
+
+test('dashboard memakai periode yang sedang dibuka walau ada periode aktif lain yang dibuat belakangan', function () {
+    YudisiumEvent::factory()->create([
+        'is_active' => true,
+        'tgl_buka' => now()->addMonth(),
+        'tgl_tutup' => now()->addMonths(2),
+    ]);
+
+    $this->actingAs($this->mahasiswa, 'sanctum')
+        ->getJson('/api/mahasiswa/dashboard')
+        ->assertOk()
+        ->assertJsonPath('data.periode_aktif.id', $this->event->id)
+        ->assertJsonPath('data.bisa_mengajukan', true);
+});

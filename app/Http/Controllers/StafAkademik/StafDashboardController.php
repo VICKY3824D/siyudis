@@ -30,7 +30,7 @@ class StafDashboardController extends Controller
      */
     public function __invoke(): JsonResponse
     {
-        $periode = YudisiumEvent::where('is_active', true)->latest('id')->first();
+        $periode = YudisiumEvent::periodeUtama();
 
         if (! $periode) {
             return response()->json([

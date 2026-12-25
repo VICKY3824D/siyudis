@@ -40,11 +40,12 @@ class BeritaAcara extends Model
     public const STATUS_BISA_DIUBAH = [self::STATUS_DRAFT, self::STATUS_DITOLAK];
 
     /**
-     * Path file PDF final internal; unduh lewat GET /api/berita-acara/{id}/export.
+     * Path file PDF final internal (unduh lewat GET /api/berita-acara/{id}/export) dan
+     * salinan template yang dikunci saat diajukan; keduanya tidak perlu dikirim ke FE.
      *
      * @var list<string>
      */
-    protected $hidden = ['pdf_path'];
+    protected $hidden = ['pdf_path', 'template_html'];
 
     protected $fillable = [
         'yudisium_event_id',
@@ -58,6 +59,7 @@ class BeritaAcara extends Model
         'diajukan_at',
         'draft_dikirim_at',
         'template_versi',
+        'template_html',
         'catatan_revisi_internal',
     ];
 
