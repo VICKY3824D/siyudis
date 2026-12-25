@@ -137,6 +137,10 @@ class VerifikasiPengajuanService
      */
     public function masukkanKeBeritaAcara(PengajuanYudisium $pengajuan): ?BeritaAcara
     {
+        if ($pengajuan->sudahDigantiPendaftaranBaru()) {
+            return null;
+        }
+
         $pengajuan->loadMissing('user');
 
         $beritaAcara = BeritaAcara::query()

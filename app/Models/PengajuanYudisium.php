@@ -120,14 +120,34 @@ class PengajuanYudisium extends Model
     }
 
     /**
-     * Pengajuan skorsing yang masa skorsingnya sudah selesai boleh diganti pendaftaran baru
-     * di periode lain (MHS-12). Pendaftaran baru diisi dari awal.
+     * Pengajuan yang tidak berakhir terbit boleh diganti pendaftaran baru dari awal di periode
+     * lain: skorsing yang masanya sudah selesai (MHS-12), dikembalikan tapi tidak diperbaiki
+     * sampai periodenya tutup, atau sudah ditandai benar tapi tidak masuk BA karena BA prodinya
+     * sudah diajukan ke Kaprodi.
      */
     public function bolehDaftarUlangDi(YudisiumEvent $event): bool
     {
-        return $this->status === self::STATUS_SKORSING
-            && $this->yudisium_event_id !== $event->id
-            && (bool) $this->skorsingTerakhir?->sudahBerakhir();
+        if ($this->yudisium_event_id === $event->id) {
+            return false;
+        }
+
+        return match ($this->status) {
+            self::STATUS_SKORSING => (bool) $this->skorsingTerakhir?->sudahBerakhir(),
+            self::STATUS_DIKEMBALIKAN => ! $this->yudisiumEvent?->isSedangBerlangsung(),
+            self::STATUS_TERVERIFIKASI, self::STATUS_FINAL_CHECKED => $this->beritaAcara()->doesntExist(),
+            default => false,
+        };
+    }
+
+    /**
+     * Pengajuan lama yang sudah diganti pendaftaran baru hanya disimpan sebagai riwayat.
+     */
+    public function sudahDigantiPendaftaranBaru(): bool
+    {
+        return static::query()
+            ->where('user_id', $this->user_id)
+            ->where('id', '>', $this->id)
+            ->exists();
     }
 
     public function notificationLogs(): HasMany

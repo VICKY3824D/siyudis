@@ -67,6 +67,10 @@ class KonfirmasiBeritaAcaraService
             throw new AksiDitolakException('Mahasiswa ini bukan bagian dari berita acara prodi dan periode tersebut.', 422);
         }
 
+        if ($pengajuan->sudahDigantiPendaftaranBaru()) {
+            throw new AksiDitolakException('Mahasiswa ini sudah mendaftar ulang; pengajuan lama hanya riwayat.');
+        }
+
         $bisaDikirim = [
             PengajuanYudisium::STATUS_CHECKING_AKADEMIK,
             PengajuanYudisium::STATUS_TERVERIFIKASI,
