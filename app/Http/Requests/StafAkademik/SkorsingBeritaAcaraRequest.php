@@ -66,7 +66,7 @@ class SkorsingBeritaAcaraRequest extends FormRequest
             'durasi.integer' => 'Durasi skorsing harus berupa bilangan bulat.',
             'durasi.min' => 'Durasi skorsing minimal :min.',
             'satuan.required' => 'Satuan durasi wajib dipilih.',
-            'satuan.in' => 'Satuan durasi harus hari, minggu, atau bulan.',
+            'satuan.in' => 'Satuan durasi harus hari, minggu, bulan, atau tahun.',
             'tanggal_berakhir.date' => 'Format tanggal berakhir tidak valid.',
             'alasan.required' => 'Keterangan atau alasan skorsing wajib diisi.',
         ];

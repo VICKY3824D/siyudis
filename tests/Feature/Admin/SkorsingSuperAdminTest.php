@@ -143,3 +143,13 @@ test('staf akademik juga bisa skorsing, mahasiswa tidak', function () {
     $this->actingAs($this->mahasiswa, 'sanctum')->getJson('/api/admin/skorsing')->assertForbidden();
     $this->actingAs($staf, 'sanctum')->getJson('/api/admin/skorsing')->assertOk();
 });
+
+test('durasi skorsing dalam tahun dari popout FE tidak meluap', function () {
+    $id = skorsDariPopout()->json('data.id');
+
+    $this->actingAs($this->superAdmin, 'sanctum')
+        ->putJson("/api/admin/skorsing/{$id}", ['durasi' => 1, 'satuan' => 'Tahun', 'tanggal_mulai' => '2028-02-29', 'alasan' => 'Pelanggaran kode etik'])
+        ->assertOk()
+        ->assertJsonPath('data.satuan', 'tahun')
+        ->assertJsonPath('data.tanggal_berakhir', '2029-02-28');
+});

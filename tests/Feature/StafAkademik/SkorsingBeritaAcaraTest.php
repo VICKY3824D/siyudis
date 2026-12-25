@@ -184,7 +184,7 @@ test('input skorsing divalidasi', function (array $override, string $field, stri
 })->with([
     'tanpa mahasiswa' => [['pengajuan_ids' => []], 'pengajuan_ids', 'Pilih minimal satu mahasiswa.'],
     'durasi nol' => [['durasi' => 0], 'durasi', 'Durasi skorsing minimal 1.'],
-    'satuan tidak dikenal' => [['satuan' => 'tahun'], 'satuan', 'Satuan durasi harus hari, minggu, atau bulan.'],
+    'satuan tidak dikenal' => [['satuan' => 'abad'], 'satuan', 'Satuan durasi harus hari, minggu, bulan, atau tahun.'],
     'tanpa alasan' => [['alasan' => ''], 'alasan', 'Keterangan atau alasan skorsing wajib diisi.'],
     'berakhir sebelum tanggal dokumen' => [['tanggal_berakhir' => '2026-11-02'], 'tanggal_berakhir', 'Tanggal berakhir skorsing tidak boleh sebelum tanggal dokumen berita acara.'],
 ]);
