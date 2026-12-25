@@ -1,58 +1,231 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SIYUDIS Backend
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+SIYUDIS (Sistem Informasi Yudisium) adalah aplikasi untuk mengelola pengajuan yudisium dari mahasiswa sampai berita acara (BA) yudisium terbit. Pengguna aplikasi ini adalah mahasiswa, staf akademik, pejabat (Kaprodi, Manit, Kadep), dan super admin.
 
-## About Laravel
+Repo ini berisi backend berupa REST API. Frontend ada di repo terpisah: [nadhirafas/siyudis-fe](https://github.com/nadhirafas/siyudis-fe).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Tech Stack
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- PHP 8.4, Laravel 13
+- MySQL
+- Laravel Sanctum untuk token API (Bearer)
+- Laravel Socialite untuk login Google
+- barryvdh/laravel-dompdf untuk PDF berita acara
+- dedoc/scramble untuk dokumentasi API
+- Pest untuk testing, Laravel Pint untuk format kode
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Setup Lokal
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone https://github.com/VICKY3824D/siyudis.git
+cd siyudis
+composer install
+cp .env.example .env
+php artisan key:generate
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Atur koneksi database di `.env`, lalu:
 
-## Contributing
+```bash
+php artisan migrate --seed
+php artisan storage:link
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Seeder hanya mengisi role, program studi, dan form pengajuan default. Akun pengguna dibuat otomatis saat pertama kali login Google (sebagai mahasiswa). Untuk super admin pertama, login sekali lewat FE, lalu ubah role akun tersebut:
 
-## Code of Conduct
+```bash
+php artisan tinker --execute '$id = App\Models\Role::where("name", "super_admin")->value("id"); $u = App\Models\User::where("email", "nama@ugm.ac.id")->firstOrFail(); $u->roles()->sync([$id]); $u->update(["role_id" => $id]);'
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Jalankan di Git Bash atau terminal Linux/macOS; PowerShell 5.1 membuang tanda kutip di dalam perintah ini. Setelah itu role akun lain diatur dari halaman super admin.
 
-## Security Vulnerabilities
+### Google OAuth
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Buat OAuth Client ID sendiri di Google Cloud Console (tipe Web application), lalu isi di `.env`:
 
-## License
+```
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=http://localhost:5173/auth/callback
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Redirect URI mengarah ke **frontend**, bukan backend. Google mengembalikan `?code=...` ke halaman FE, lalu FE menukarnya ke `GET /api/auth/google/callback` dan menerima token Sanctum. URI yang sama harus didaftarkan di Google Console.
+
+### Menjalankan
+
+```bash
+php artisan serve
+php artisan queue:work
+```
+
+Queue worker wajib hidup karena notifikasi email dikirim lewat antrean.
+
+## Konfigurasi Penting
+
+**.env**
+
+| Key | Keterangan |
+| --- | --- |
+| `GOOGLE_*` | Kredensial OAuth, lihat di atas |
+| `QUEUE_CONNECTION` | Default `database`. Butuh worker yang berjalan |
+| `MAIL_MAILER` | Untuk lokal cukup `log`: email ditulis ke `storage/logs/laravel.log` |
+| `NOTIFIKASI_WHATSAPP_ENABLED` | Default `false`. Provider WhatsApp belum ada; lihat [Notifikasi WhatsApp](#notifikasi-whatsapp-belum-selesai) |
+
+**config/siyudis.php**: domain email yang boleh login, batas ukuran dan tipe file upload per jenis (dokumen, tanda tangan, panduan, avatar), dan default jumlah data per halaman.
+
+**config/notifikasi.php**: jumlah percobaan dan jeda kirim ulang notifikasi.
+
+**Penyimpanan file**
+
+- Disk `local` (private): dokumen pengajuan mahasiswa, dokumen panduan, dan PDF BA terbit. Hanya bisa diakses lewat endpoint yang berotorisasi. Nilai field dokumen menyimpan path relatif, bukan URL.
+- Disk `public`: avatar dan tanda tangan pejabat. Butuh `storage:link`.
+
+## Role dan Hak Akses
+
+Ada 6 role: `mahasiswa`, `staf_akademik`, `kaprodi`, `manit`, `kadep`, `super_admin`.
+
+- Akses route dibatasi middleware `role:...` (lihat `routes/api.php`).
+- Satu user bisa punya beberapa role lewat tabel `role_user`, tetapi role ganda hanya diizinkan untuk kombinasi `staf_akademik` + `super_admin` (`User::ROLE_GANDA`). `role_id` di tabel `users` adalah role utama.
+- Jabatan Kaprodi (satu per prodi), Manit, dan Kadep hanya boleh dipegang satu user aktif. Aturan ini dijaga oleh unique index pada kolom `users.kunci_jabatan`, yang diisi otomatis saat user disimpan.
+- Jabatan pejabat tidak bisa diganti selama masih ada periode yang aktif, karena BA periode itu masih bisa diproses. Tutup semua periode aktif dulu sebelum mengganti pejabat.
+- Login hanya untuk email dengan domain di `config/siyudis.php`. Akun nonaktif ditolak dan tokennya dicabut.
+
+## Alur Bisnis
+
+Alur mengikuti tampilan FE. Kalau alur FE dan backend berbeda, yang diikuti adalah FE.
+
+**Periode yudisium.** Staf atau super admin membuat periode. Beberapa periode boleh aktif bersamaan asal tanggalnya tidak bertabrakan. Saat periode dibuat, form pendaftaran terbaru otomatis disalin menjadi snapshot (kalau belum ada form, pembuatan ditolak 422) dan draft BA dibuat untuk setiap prodi. Tombol "Buka Periode" di FE selalu membuat periode baru, bukan membuka ulang periode lama. Dashboard dan daftar periode memakai urutan `YudisiumEvent::scopeUrutanUtama()`: periode aktif yang sedang dibuka lebih dulu.
+
+**Pengajuan mahasiswa.** Mahasiswa mengisi form dinamis, lalu staf memeriksanya. Status pengajuan berurutan:
+
+| Status | Arti |
+| --- | --- |
+| `submitted` | Diajukan mahasiswa |
+| `dikembalikan` | Dikembalikan staf untuk diperbaiki mahasiswa |
+| `checking_akademik` | Staf mulai mengisi data penilaian |
+| `verified_akademik` | Staf menandai data benar; masuk draft BA prodi |
+| `waiting_student_confirmation` | Draft dikirim ke mahasiswa untuk dikonfirmasi |
+| `confirmed_by_student` / `student_revision_requested` | Mahasiswa memilih Data Benar atau mengirim catatan revisi |
+| `final_checked_akademik` | Checklist akhir staf, siap diajukan dalam BA |
+| `completed` | BA terbit |
+| `skorsing` | Dikeluarkan dari draft BA karena skorsing |
+
+**Berita acara.** Setelah semua mahasiswa dichecklist, staf mengajukan BA. Saat diajukan, template BA prodi disalin ke BA itu, sehingga perubahan template sesudahnya tidak mengubah BA yang sedang diproses. Approval berjenjang: Kaprodi, kemudian Manit, kemudian Kadep. BA terbit otomatis setelah Kadep menyetujui. Penolakan di tahap mana pun mengembalikan BA ke staf (status `ditolak`). Setelah diperbaiki, BA diajukan ulang mulai dari Kaprodi dengan `current_cycle` baru.
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> diajukan: staf mengajukan
+    diajukan --> approved_kaprodi: Kaprodi
+    approved_kaprodi --> approved_manit: Manit
+    approved_manit --> completed: Kadep, BA terbit
+    diajukan --> ditolak
+    approved_kaprodi --> ditolak
+    approved_manit --> ditolak
+    ditolak --> diajukan: diperbaiki, diajukan ulang
+```
+
+**Skorsing.** Mahasiswa bisa diskors dari dua tempat: staf dari halaman BA ketika BA dikembalikan pejabat (`POST /api/staf-akademik/berita-acara/{id}/skorsing`), atau super admin dari halaman riwayat (`/api/admin/skorsing`). Durasi dalam hari, minggu, bulan, atau tahun. Pengajuan berstatus `skorsing` dan keluar dari draft BA. Akun mahasiswa tidak dinonaktifkan, tetapi ia tidak bisa mendaftar ulang selama masa skorsing.
+
+**Daftar ulang.** Mahasiswa mendaftar ulang di periode lain (`infoDaftarUlang` di `GET /api/pengajuan/me`) bila pengajuan lamanya:
+
+- `skorsing` dan masa skorsingnya sudah selesai,
+- `dikembalikan` dan periodenya sudah tidak berlangsung, atau
+- `verified_akademik`/`final_checked_akademik` tetapi belum masuk BA.
+
+Pengajuan lama yang sudah diganti pendaftaran baru hanya menjadi riwayat dan tidak bisa diproses lagi.
+
+Dashboard mahasiswa menampilkan proses ini sebagai tracker (`TrackerPengajuanService`).
+
+## Struktur Kode
+
+```
+app/
+  Http/Controllers/   per area: Admin/, StafAkademik/, Kaprodi/, Manit/, Kadep/, Auth/
+  Http/Requests/      validasi input (Form Request)
+  Http/Middleware/    EnsureUserHasRole (alias `role`)
+  Services/           aturan bisnis
+  Jobs/               KirimNotifikasiJob
+  Models/             Eloquent model beserta konstanta status
+  Exceptions/         AksiDitolakException, ApprovalException
+```
+
+Pola yang dipakai:
+
+- **Controller pejabat** (Kaprodi, Manit, Kadep) turunan dari `PejabatBeritaAcaraController`. Subclass hanya menentukan role-nya.
+- **Aturan bisnis ada di Service**, bukan di controller. Contohnya `BeritaAcaraApprovalService` (approval), `VerifikasiPengajuanService` (verifikasi staf), `YudisiumEventService` (periode), dan `UserAccessService` (manajemen akun).
+- **Aksi yang ditolak aturan bisnis** dilempar sebagai `AksiDitolakException` atau `ApprovalException`. Keduanya dirender otomatis menjadi JSON error (409, 422, atau 403) dan tidak masuk log.
+- **Semua perubahan penting dicatat** lewat `PencatatRiwayat::catat()` ke tabel `riwayat_perubahan`. Pakai `PencatatRiwayat::bandingkan()` untuk menyusun detail field lama dan baru.
+- **Notifikasi** dikirim lewat `PengirimNotifikasi`, yang mencatat ke `notification_logs` lalu men-dispatch `KirimNotifikasiJob`. Tiap kanal (`KanalEmail`, `KanalWhatsApp`) mengimplementasikan `KanalNotifikasi`.
+- **Format respons** konsisten: `{ "status": "success" | "error", "message": ..., "data": ... }`.
+
+Komentar di kode sering merujuk kode requirement seperti `MHS-03`, `STF-12`, `K-25`, atau `T-19`. Kode-kode ini berasal dari dokumen kebutuhan tim. Tautan ke dokumen tersebut akan ditambahkan menyusul.
+
+## Dokumentasi API
+
+Dokumentasi API dibuat otomatis oleh Scramble dari route dan Form Request:
+
+- UI: `/docs/api`
+- OpenAPI JSON: `/docs/api.json`
+
+Di luar production dokumentasi terbuka untuk siapa saja; di production hanya untuk super admin (gate `viewApiDocs`).
+
+Semua endpoint ada di bawah prefix `/api`. Selain login Google, semua endpoint membutuhkan header `Authorization: Bearer {token}`.
+
+## Testing
+
+```bash
+php artisan test --compact
+php artisan test --compact tests/Feature/PengajuanSubmissionTest.php
+php artisan test --compact --filter=nama_tes
+```
+
+`.env.testing` harus punya `APP_KEY` sendiri.
+
+Konvensi tes:
+
+- Pakai Pest, dan sebagian besar berupa feature test yang memanggil endpoint API.
+- Data dibuat dengan factory. Role dibuat di `beforeEach` sesuai kebutuhan tes.
+- Nama tes ditulis dalam bahasa Indonesia dan menjelaskan perilakunya, misalnya `test('akun nonaktif ditolak 403 tanpa token', ...)`.
+- Setiap perubahan perilaku atau bug fix disertai tes yang mencakupnya.
+
+## Konvensi Tim
+
+- **Branch**: `<nama>/<jenis>/<topik>`, contohnya `mirna/feat/guide-documents` atau `mirna/fix/hapus-ttl`. Jenis yang dipakai: `feat`, `fix`, `refactor`, `docs`, `chore`.
+- **Commit**: `<jenis>: <deskripsi singkat dalam bahasa Indonesia>`, ditambah kode requirement kalau ada, misalnya `feat: dashboard staf per periode aktif (STF-01)`.
+- **Merge** ke `master` lewat pull request.
+- **Format kode**: jalankan `vendor/bin/pint --dirty` sebelum commit.
+- **Struktur baru**: file baru dibuat dengan `php artisan make:...`. Penamaan domain memakai bahasa Indonesia (`PencatatRiwayat`, `kembalikan()`, `masukkanKeBeritaAcara()`), sedangkan istilah framework tetap bahasa Inggris.
+
+## Hal yang Perlu Diperhatikan
+
+Hal-hal di bawah ini sengaja dibuat begitu. Jangan diubah tanpa diskusi tim.
+
+- **Field inti form dikunci.** Field `is_system` (Nama Lengkap, NIM, Program Studi, Dosen Pembimbing, No. WA, link video TA) tidak bisa dihapus, dan atribut di `FormField::ATRIBUT_TERKUNCI` tidak bisa diubah lewat form builder.
+- **Form periode berupa snapshot.** Mengubah form hanya berlaku untuk periode berikutnya. Form milik periode yang sudah berjalan tidak boleh diedit.
+- **BA terbit dikunci total.** Data BA dan data mahasiswa di dalamnya tidak bisa diubah setelah terbit. Data penilaian juga terkunci selama BA sedang dalam proses approval.
+- **Tanda tangan di-snapshot saat approve.** File disalin ke `tanda-tangan-snapshots/` supaya BA lama tidak berubah kalau pejabat mengganti tanda tangannya.
+- **Riwayat tidak ikut terhapus.** Menghapus user atau pengajuan tidak menghapus riwayatnya, dan nama pelaku disimpan sebagai snapshot.
+- **Template BA dikunci saat diajukan.** Salinan template disimpan di `berita_acara.template_html`; BA yang sudah diajukan tidak ikut berubah kalau template prodi diedit.
+- **Wajib empat prodi.** Pembuatan periode membutuhkan empat prodi (`YudisiumEventService::KODE_PRODI`), yang dicocokkan dari singkatan dalam kurung di `nama_prodi`, misalnya `(TRPL)`.
+- **Migration tidak bisa di-rollback.** `2026_12_11_224523_remove_tempat_tanggal_lahir_from_form_fields` menghapus field Tempat/Tanggal Lahir secara permanen. Field yang sudah berisi isian mahasiswa hanya di-soft delete.
+- **Path dokumen lama.** Dokumen pengajuan lama yang masih tersimpan di disk public bisa dipindahkan ke disk private dengan `php artisan dokumen:pindahkan-ke-private`.
+
+## Known Issues dan Catatan Teknis
+
+- Status pengajuan dan BA sebagian sudah berupa konstanta di model, tetapi sebagian masih berupa string literal di controller dan service.
+- Beberapa Policy di `app/Policies` masih berupa scaffold yang belum dipakai. Otorisasi saat ini lewat middleware `role` dan pengecekan di controller atau service.
+- Tautan ke dokumen kode requirement belum tersedia.
+
+## Notifikasi WhatsApp belum selesai
+
+Provider WhatsApp belum ditentukan, sehingga notifikasi saat ini hanya terkirim lewat email. Kerangkanya sudah ada, tinggal dilanjutkan:
+
+- `app/Services/KanalWhatsApp.php`: isi method `kirim()` dengan pemanggilan API provider. Saat ini method itu sengaja melempar exception.
+- `.env`: ubah `NOTIFIKASI_WHATSAPP_ENABLED=true` dan tambahkan kredensial provider (daftarkan juga di `config/notifikasi.php`).
+- Nomor tujuan diambil dari isian No. WA di pengajuan mahasiswa (`PengirimNotifikasi`).
+- Pencatatan ke `notification_logs`, antrean (`KirimNotifikasiJob`), dan percobaan ulang sudah berjalan untuk kanal WhatsApp juga. Selama masih nonaktif, notifikasi WhatsApp dicatat dengan status `dilewati`.
+
+## Pengelola
+
+Tim PMLD 2026 - SIYUDIS
