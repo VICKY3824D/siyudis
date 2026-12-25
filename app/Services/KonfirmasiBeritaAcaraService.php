@@ -213,10 +213,15 @@ class KonfirmasiBeritaAcaraService
             throw new AksiDitolakException('Berita acara belum bisa dikirim ke Kaprodi.', 422, ['masalah' => $masalah]);
         }
 
+        $programStudi = $beritaAcara->programStudi;
+
+        // Template dikunci di sini: yang disetujui pejabat sama dengan yang terbit
         $beritaAcara->update([
             'status' => 'diajukan',
             'diajukan_by' => $staf->id,
             'diajukan_at' => now(),
+            'template_html' => $programStudi->berita_acara_template ?? BeritaAcaraBuilder::templateBawaan(),
+            'template_versi' => $programStudi->berita_acara_template_versi,
         ]);
 
         $this->pencatat->catat(

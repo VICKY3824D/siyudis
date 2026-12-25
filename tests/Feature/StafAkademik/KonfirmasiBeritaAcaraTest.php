@@ -8,6 +8,7 @@ use App\Models\RiwayatPerubahan;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\YudisiumEvent;
+use App\Services\BeritaAcaraBuilder;
 
 beforeEach(function () {
     $this->roleMahasiswa = Role::factory()->create(['name' => 'mahasiswa']);
@@ -233,4 +234,25 @@ test('ajukan dengan nomor yang sudah dipakai BA lain ditolak', function () {
         ->assertJsonValidationErrors(['nomor_surat' => 'Nomor surat sudah dipakai berita acara lain.']);
 
     expect($this->beritaAcara->fresh()->status)->toBe('draft');
+});
+
+test('template BA dikunci saat diajukan ke Kaprodi; BA yang ditolak kembali memakai template terbaru', function () {
+    $this->prodi->update(['berita_acara_template' => '<p>Template lama {{prodi}}</p>', 'berita_acara_template_versi' => 1]);
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan")
+        ->assertOk()
+        ->assertJsonMissingPath('data.template_html');
+
+    $this->prodi->update(['berita_acara_template' => '<p>Template baru {{prodi}}</p>', 'berita_acara_template_versi' => 2]);
+    $builder = app(BeritaAcaraBuilder::class);
+
+    expect($builder->build($this->beritaAcara->fresh()))->toContain('Template lama')
+        ->and($this->beritaAcara->fresh()->template_versi)->toBe(1);
+
+    $this->beritaAcara->update(['status' => 'ditolak']);
+
+    expect($builder->build($this->beritaAcara->fresh()))->toContain('Template baru');
 });
