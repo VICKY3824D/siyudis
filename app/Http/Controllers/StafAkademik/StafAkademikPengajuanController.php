@@ -315,6 +315,8 @@ class StafAkademikPengajuanController extends Controller
 
             $item->setAttribute('berita_acara_id', $beritaAcara?->id);
             $item->setAttribute('berita_acara_status', $beritaAcara?->status);
+            // Kolom Predikat Kelulusan di tabel FE membaca predikat_kelulusan (predikat yang diisi staf)
+            $item->setAttribute('predikat_kelulusan', $item->dataBeritaAcara?->predikat);
             $item->unsetRelation('beritaAcara');
         });
     }

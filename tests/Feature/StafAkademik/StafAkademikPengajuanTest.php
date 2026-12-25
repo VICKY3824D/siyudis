@@ -215,3 +215,16 @@ test('cannot checklist before penilaian is filled', function () {
     $response->assertStatus(409)
         ->assertJson(['status' => 'error']);
 });
+
+test('daftar pengajuan staf menyertakan predikat kelulusan yang diisi staf', function () {
+    Sanctum::actingAs($this->stafAkademik);
+
+    DataBeritaAcaraMahasiswa::factory()->create([
+        'pengajuan_id' => $this->pengajuan->id,
+        'predikat' => 'Dengan Pujian (Cumlaude)',
+    ]);
+
+    $this->getJson('/api/staf-akademik/pengajuan')
+        ->assertOk()
+        ->assertJsonPath('data.data.0.predikat_kelulusan', 'Dengan Pujian (Cumlaude)');
+});
