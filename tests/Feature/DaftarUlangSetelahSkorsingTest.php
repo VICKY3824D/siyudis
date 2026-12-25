@@ -146,9 +146,11 @@ test('pengajuan yang ditandai benar setelah BA prodinya diajukan boleh daftar ul
     $this->pengajuanLama->update(['status' => $statusLama]);
 
     if ($masukBa) {
+        $staf = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'staf_akademik'])->id]);
         BeritaAcara::factory()->create([
             'yudisium_event_id' => $this->periodeLama->id,
             'program_studi_id' => $this->mahasiswa->program_studi_id,
+            'diajukan_by' => $staf->id,
         ])->pengajuan()->attach($this->pengajuanLama->id);
     }
 
