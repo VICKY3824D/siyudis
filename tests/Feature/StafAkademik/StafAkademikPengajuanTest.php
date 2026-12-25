@@ -227,7 +227,7 @@ test('daftar pengajuan staf menyertakan predikat kelulusan yang diisi staf', fun
 
     $this->getJson('/api/staf-akademik/pengajuan')
         ->assertOk()
-        ->assertJsonPath('data.data.0.predikat_kelulusan', 'Dengan Pujian (Cumlaude)');
+        ->assertJsonPath('data.data.0.penilaian.predikat_kelulusan', 'Dengan Pujian (Cumlaude)');
 });
 
 test('daftar pengajuan staf menyertakan catatan pejabat saat berita acara dikembalikan', function () {
