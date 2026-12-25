@@ -317,6 +317,11 @@ class StafAkademikPengajuanController extends Controller
             $item->setAttribute('berita_acara_status', $beritaAcara?->status);
             // Kolom Predikat Kelulusan di tabel FE membaca predikat_kelulusan (predikat yang diisi staf)
             $item->setAttribute('predikat_kelulusan', $item->dataBeritaAcara?->predikat);
+
+            // Banner BA dikembalikan di FE membaca catatan_revisi_internal per pengajuan
+            if ($beritaAcara?->status === BeritaAcara::STATUS_DITOLAK && blank($item->catatan_revisi_internal)) {
+                $item->setAttribute('catatan_revisi_internal', $beritaAcara->catatan_revisi_internal);
+            }
             $item->unsetRelation('beritaAcara');
         });
     }

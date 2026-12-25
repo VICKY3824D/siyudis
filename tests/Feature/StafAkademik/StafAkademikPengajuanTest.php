@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\BeritaAcara;
 use App\Models\DataBeritaAcaraMahasiswa;
 use App\Models\Form;
 use App\Models\PengajuanYudisium;
@@ -227,4 +228,38 @@ test('daftar pengajuan staf menyertakan predikat kelulusan yang diisi staf', fun
     $this->getJson('/api/staf-akademik/pengajuan')
         ->assertOk()
         ->assertJsonPath('data.data.0.predikat_kelulusan', 'Dengan Pujian (Cumlaude)');
+});
+
+test('daftar pengajuan staf menyertakan catatan pejabat saat berita acara dikembalikan', function () {
+    Sanctum::actingAs($this->stafAkademik);
+
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'diajukan_by' => $this->stafAkademik->id,
+        'status' => BeritaAcara::STATUS_DITOLAK,
+        'catatan_revisi_internal' => 'IPK mahasiswa belum sesuai transkrip.',
+    ]);
+    $beritaAcara->pengajuan()->attach($this->pengajuan->id);
+
+    $this->getJson('/api/staf-akademik/pengajuan')
+        ->assertOk()
+        ->assertJsonPath('data.data.0.catatan_revisi_internal', 'IPK mahasiswa belum sesuai transkrip.');
+});
+
+test('catatan pejabat tidak dilampirkan selama berita acara belum dikembalikan', function () {
+    Sanctum::actingAs($this->stafAkademik);
+
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $this->event->id,
+        'program_studi_id' => $this->prodi->id,
+        'diajukan_by' => $this->stafAkademik->id,
+        'status' => 'diajukan',
+        'catatan_revisi_internal' => 'Catatan cycle lama.',
+    ]);
+    $beritaAcara->pengajuan()->attach($this->pengajuan->id);
+
+    $this->getJson('/api/staf-akademik/pengajuan')
+        ->assertOk()
+        ->assertJsonPath('data.data.0.catatan_revisi_internal', null);
 });
