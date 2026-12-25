@@ -192,7 +192,7 @@ Konvensi tes:
 ## Konvensi Tim
 
 - **Branch**: `<nama>/<jenis>/<topik>`, contohnya `mirna/feat/guide-documents` atau `mirna/fix/hapus-ttl`. Jenis yang dipakai: `feat`, `fix`, `refactor`, `docs`, `chore`.
-- **Commit**: `<jenis>: <deskripsi singkat dalam bahasa Indonesia>`, ditambah kode requirement kalau ada, misalnya `feat: dashboard staf per periode aktif (STF-01)`. Jangan menambahkan atribusi AI ke pesan commit.
+- **Commit**: `<jenis>: <deskripsi singkat dalam bahasa Indonesia>`, ditambah kode requirement kalau ada, misalnya `feat: dashboard staf per periode aktif (STF-01)`.
 - **Merge** ke `master` lewat pull request.
 - **Format kode**: jalankan `vendor/bin/pint --dirty` sebelum commit.
 - **Struktur baru**: file baru dibuat dengan `php artisan make:...`. Penamaan domain memakai bahasa Indonesia (`PencatatRiwayat`, `kembalikan()`, `masukkanKeBeritaAcara()`), sedangkan istilah framework tetap bahasa Inggris.
