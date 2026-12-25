@@ -20,7 +20,7 @@ class Skorsing extends Model
     use HasFactory;
 
     /** @var list<string> */
-    public const SATUAN = ['hari', 'minggu', 'bulan'];
+    public const SATUAN = ['hari', 'minggu', 'bulan', 'tahun'];
 
     protected $table = 'skorsing';
 
@@ -45,7 +45,7 @@ class Skorsing extends Model
     }
 
     /**
-     * Tanggal berakhir = tanggal mulai + durasi. Satuan bulan tidak meluap ke bulan
+     * Tanggal berakhir = tanggal mulai + durasi. Satuan bulan dan tahun tidak meluap ke bulan
      * berikutnya, misalnya 31 Januari + 1 bulan = 28 Februari.
      */
     public static function hitungTanggalBerakhir(CarbonInterface $mulai, int $durasi, string $satuan): CarbonImmutable
@@ -56,6 +56,7 @@ class Skorsing extends Model
             'hari' => $mulai->addDays($durasi),
             'minggu' => $mulai->addWeeks($durasi),
             'bulan' => $mulai->addMonthsNoOverflow($durasi),
+            'tahun' => $mulai->addYearsNoOverflow($durasi),
         };
     }
 
