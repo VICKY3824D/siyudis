@@ -34,7 +34,6 @@ class UpdateYudisiumEventRequest extends FormRequest
         $tglBuka = $this->input('tgl_buka', $event?->tgl_buka);
 
         return [
-            'form_id' => 'sometimes|required|exists:forms,id',
             'nama_event' => 'sometimes|required|string|max:255',
             'periode' => 'sometimes|required|string|max:255',
             'tgl_buka' => 'sometimes|required|date',
@@ -59,8 +58,6 @@ class UpdateYudisiumEventRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'form_id.required' => 'Form yudisium wajib dipilih.',
-            'form_id.exists' => 'Form yudisium yang dipilih tidak valid.',
             'nama_event.required' => 'Nama event wajib diisi.',
             'nama_event.string' => 'Nama event harus berupa teks.',
             'nama_event.max' => 'Nama event maksimal :max karakter.',
