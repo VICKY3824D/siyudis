@@ -32,13 +32,14 @@ class DataBeritaAcaraMahasiswa extends Model
     ];
 
     /**
-     * Atribut yang harus terisi agar data penilaian dianggap lengkap (STF-10, STF-11).
+     * Atribut yang harus terisi agar data penilaian dianggap lengkap (STF-10, STF-11),
+     * mengikuti isian atribut di halaman Berita Acara FE.
      *
      * @var list<string>
      */
     public const ATRIBUT_WAJIB = [
         'ipk', 'persen_nilai_d', 'sks_ditempuh', 'predikat', 'similarity_index',
-        'jenis_tes_bahasa_inggris', 'skor_bahasa_inggris', 'status_judul_pa', 'status_kode_etik',
+        'skor_bahasa_inggris', 'status_judul_pa',
     ];
 
     public function isLengkap(): bool

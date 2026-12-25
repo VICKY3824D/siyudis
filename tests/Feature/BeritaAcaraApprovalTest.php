@@ -103,6 +103,16 @@ test('kaprodi hanya melihat berita acara prodinya sendiri', function () {
         ->assertJsonCount(0, 'data.data');
 });
 
+test('detail berita acara untuk pejabat menyertakan name dan nim mahasiswa yang dibaca FE', function () {
+    $mahasiswa = $this->pengajuan->first()->user;
+
+    $this->actingAs($this->kaprodiA, 'sanctum')
+        ->getJson("/api/kaprodi/berita-acara/{$this->ba->id}")
+        ->assertOk()
+        ->assertJsonPath('data.pengajuan.0.user.name', $mahasiswa->nama)
+        ->assertJsonPath('data.pengajuan.0.user.nim', $mahasiswa->nomor_induk);
+});
+
 test('kaprodi dapat approve berita acara prodinya', function () {
     $this->actingAs($this->kaprodiA, 'sanctum')
         ->patchJson("/api/kaprodi/berita-acara/{$this->ba->id}/approve")

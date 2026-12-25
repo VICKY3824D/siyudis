@@ -70,6 +70,16 @@ test('staf melengkapi atribut penilaian mahasiswa di draft BA (STF-12)', functio
     expect($this->pengajuan->fresh()->status)->toBe('final_checked_akademik');
 });
 
+test('atribut dari form FE tanpa jenis tes bahasa Inggris dan status kode etik dihitung lengkap', function () {
+    $this->actingAs($this->staf, 'sanctum')
+        ->putJson("/api/staf-akademik/pengajuan/{$this->pengajuan->id}/penilaian", penilaianLengkap([
+            'jenis_tes_bahasa_inggris' => null,
+            'status_kode_etik' => null,
+        ]))
+        ->assertOk()
+        ->assertJsonPath('data.atribut_lengkap', true);
+});
+
 test('penilaian ditolak saat BA sedang approval atau sudah terbit (STF-12, K-37)', function (string $status) {
     $this->beritaAcara->update(['status' => $status]);
 

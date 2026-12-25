@@ -140,9 +140,6 @@ test('alur FE lengkap dari tandai benar sampai BA diajukan ke Kaprodi dan nomor 
         ->and(statusKonfirmasiDiBa($this->pengajuan))->toBeNull()
         ->and(NotificationLog::count())->toBe(0);
 
-    kirimDraftDariHalamanBa($this->pengajuan)->assertUnprocessable();
-
-    simpanPenilaian($this->pengajuan, penilaianLengkapAlurFe());
     kirimDraftDariHalamanBa($this->pengajuan)->assertOk();
 
     expect($this->pengajuan->fresh()->status)->toBe('waiting_student_confirmation')
@@ -175,6 +172,18 @@ test('alur FE lengkap dari tandai benar sampai BA diajukan ke Kaprodi dan nomor 
     expect($this->beritaAcara->fresh())
         ->status->toBe('diajukan')
         ->nomor_surat->toBe('001/BA/TRPL/2026');
+});
+
+test('kirim draft ditolak selama atribut BA mahasiswa belum lengkap', function () {
+    simpanPenilaian($this->pengajuan, [...penilaianHalamanPengajuan(), 'predikat_kelulusan' => null, 'predikat' => null]);
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/pengajuan/{$this->pengajuan->id}/checklist")
+        ->assertOk();
+
+    kirimDraftDariHalamanBa($this->pengajuan)
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Lengkapi atribut berita acara mahasiswa ini terlebih dahulu.');
 });
 
 test('daftar pengajuan staf memuat ID dan status BA untuk tiap mahasiswa', function () {

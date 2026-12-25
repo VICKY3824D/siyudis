@@ -112,6 +112,9 @@ abstract class PejabatBeritaAcaraController extends Controller
             'approvals.user',
         ]);
 
+        // Halaman FE pejabat membaca user.name dan user.nim untuk tabel mahasiswa
+        $beritaAcara->pengajuan->each(fn ($pengajuan) => $pengajuan->user?->append(['name', 'nim']));
+
         return response()->json([
             'status' => 'success',
             'tanda_tangan_tersedia' => $this->punyaTandaTangan($request->user()),
