@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -20,8 +21,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::define('viewApiDocs', function ($user = null) {
-            return true;
+        Gate::define('viewApiDocs', function (?User $user = null): bool {
+            if (! app()->isProduction()) {
+                return true;
+            }
+
+            return $user?->isSuperAdmin() ?? false;
         });
     }
 }
