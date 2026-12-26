@@ -24,6 +24,14 @@ class BeritaAcaraTemplateController extends Controller
         '{{nama_kaprodi}}',
         '{{nama_manit}}',
         '{{nama_kadep}}',
+        '{{nama_prodi}}',
+        '{{gelar}}',
+        '{{hari_yudisium}}',
+        '{{tanggal_yudisium}}',
+        '{{jam_yudisium}}',
+        '{{nip_kaprodi}}',
+        '{{nip_manit}}',
+        '{{nip_kadep}}',
     ];
 
     /**
@@ -72,6 +80,14 @@ class BeritaAcaraTemplateController extends Controller
             '{{nama_kaprodi}}' => 'Nama Kaprodi',
             '{{nama_manit}}' => 'Nama Manit',
             '{{nama_kadep}}' => 'Nama Kadep',
+            '{{nama_prodi}}' => e(trim((string) preg_replace('/\s*\([A-Z]+\)\s*$/', '', $prodi->nama_prodi))),
+            '{{gelar}}' => 'Sarjana Terapan (contoh gelar)',
+            '{{hari_yudisium}}' => 'Selasa',
+            '{{tanggal_yudisium}}' => '30 Juni 2026',
+            '{{jam_yudisium}}' => '09.00',
+            '{{nip_kaprodi}}' => '000000000000000001',
+            '{{nip_manit}}' => '000000000000000002',
+            '{{nip_kadep}}' => '000000000000000003',
         ];
 
         return response()->json([

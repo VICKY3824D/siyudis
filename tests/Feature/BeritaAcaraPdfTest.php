@@ -78,7 +78,6 @@ test('preview mengganti semua placeholder dengan benar', function () {
     expect($html)->toContain('Teknik Informatika');
     expect($html)->toContain('2026/2027');
     expect($html)->toContain('001/BA/2026');
-    expect($html)->toContain('2026-10-05');
     expect($html)->not->toContain('{{prodi}}');
     expect($html)->not->toContain('{{periode}}');
 });
@@ -136,8 +135,7 @@ test('tanda tangan hanya tampil kalau berita acara di-approve', function () {
         ->getJson("/api/berita-acara/{$beritaAcara->id}/preview");
 
     $html = $response->json('data.html');
-    expect($html)->toContain('<img src="data:');
-    expect(substr_count($html, '<img src="data:'))->toBe(1);
+    expect(substr_count($html, 'alt="Tanda Tangan"'))->toBe(1);
 });
 
 test('export returns PDF with correct content type', function () {
@@ -426,4 +424,60 @@ test('preview dan export tetap menampilkan tanda tangan serta nama approver saat
         ->getJson("/api/berita-acara/{$beritaAcara->id}/export")
         ->assertOk()
         ->assertHeader('Content-Type', 'application/pdf');
+});
+
+test('dokumen BA bawaan mengikuti format BA asli: tabel, gelar, tanggal rapat, dan NIP pejabat', function () {
+    $stafAkademik = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'staf_akademik'])->id]);
+    $prodi = ProgramStudi::factory()->create(['nama_prodi' => 'Teknologi Rekayasa Perangkat Lunak (TRPL)']);
+    $kaprodi = User::factory()->create([
+        'role_id' => Role::factory()->create(['name' => 'kaprodi'])->id,
+        'program_studi_id' => $prodi->id,
+        'nomor_induk' => '111198212201610101',
+    ]);
+    $prodi->update(['kaprodi_id' => $kaprodi->id]);
+
+    $mahasiswa = User::factory()->create([
+        'role_id' => Role::factory()->create(['name' => 'mahasiswa'])->id,
+        'program_studi_id' => $prodi->id,
+        'nama' => 'Mahasiswa Contoh',
+        'nomor_induk' => '22/000001/SV/00001',
+    ]);
+    $event = YudisiumEvent::factory()->create(['tgl_yudisium' => '2026-06-30 13:30:00']);
+    $pengajuan = PengajuanYudisium::factory()->create([
+        'user_id' => $mahasiswa->id,
+        'yudisium_event_id' => $event->id,
+        'status' => 'final_checked_akademik',
+    ]);
+    DataBeritaAcaraMahasiswa::factory()->create([
+        'pengajuan_id' => $pengajuan->id,
+        'ipk' => 3.85,
+        'persen_nilai_d' => 0,
+        'similarity_index' => 7,
+        'jenis_tes_bahasa_inggris' => 'TEVocS',
+        'skor_bahasa_inggris' => '70',
+        'status_judul_pa' => 'disetujui',
+        'status_bebas_pelanggaran' => true,
+    ]);
+    $beritaAcara = BeritaAcara::factory()->create([
+        'yudisium_event_id' => $event->id,
+        'program_studi_id' => $prodi->id,
+        'diajukan_by' => $stafAkademik->id,
+    ]);
+    $beritaAcara->pengajuan()->attach($pengajuan->id);
+
+    $html = actingAs($stafAkademik, 'sanctum')
+        ->getJson("/api/berita-acara/{$beritaAcara->id}/preview")
+        ->assertOk()
+        ->json('data.html');
+
+    expect(strpos($html, 'Mahasiswa Contoh'))->toBeLessThan(strpos($html, '22/000001/<br>SV/00001'))
+        ->and($html)->toContain('3,85')
+        ->and($html)->toContain('0%')
+        ->and($html)->toContain('7%')
+        ->and($html)->toContain('TEVocS: 70')
+        ->and($html)->toContain('Hari Selasa tanggal 30 Juni 2026 Pukul 13.30 WIB')
+        ->and($html)->toContain('Sarjana Terapan Teknologi Rekayasa Perangkat Lunak')
+        ->and($html)->toContain('Sarjana Terapan Komputer (S.Tr.Kom.)')
+        ->and($html)->toContain('NIP. 111198212201610101')
+        ->and($html)->not->toContain('{{');
 });

@@ -506,3 +506,20 @@ test('transaction rolls back when prodi incomplete', function () {
     // Verifikasi BA tidak tercipta
     $this->assertDatabaseCount('berita_acara', 0);
 });
+
+test('jam yudisium ikut tersimpan bersama tanggalnya', function () {
+    Sanctum::actingAs($this->user);
+
+    $this->postJson('/api/admin/events', [
+        'form_id' => $this->form->id,
+        'nama_event' => 'Yudisium Periode Jam',
+        'periode' => 'Yudisium Periode Jam',
+        'tgl_buka' => '2026-03-01 00:00:00',
+        'tgl_tutup' => '2026-03-20 23:59:00',
+        'tgl_yudisium' => '2026-03-31 13:30:00',
+        'is_active' => true,
+    ])->assertCreated();
+
+    expect(YudisiumEvent::where('nama_event', 'Yudisium Periode Jam')->value('tgl_yudisium')->format('Y-m-d H:i'))
+        ->toBe('2026-03-31 13:30');
+});

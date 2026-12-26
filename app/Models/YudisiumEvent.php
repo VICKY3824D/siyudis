@@ -25,7 +25,7 @@ class YudisiumEvent extends Model
     protected $casts = [
         'tgl_buka' => 'datetime',
         'tgl_tutup' => 'datetime',
-        'tgl_yudisium' => 'date',
+        'tgl_yudisium' => 'datetime',
         'is_active' => 'boolean',
     ];
 
