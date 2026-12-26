@@ -88,6 +88,9 @@ class StafAkademikPengajuanController extends Controller
             'notificationLogs' => fn ($query) => $query->latest('id'),
         ]);
 
+        // Verifikasi di FE membaca atribut penilaian dari penilaian, bukan data_berita_acara
+        $pengajuan->setAttribute('penilaian', $pengajuan->dataBeritaAcara);
+
         return response()->json([
             'status' => 'success',
             'data' => $pengajuan,
