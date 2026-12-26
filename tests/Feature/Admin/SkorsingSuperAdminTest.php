@@ -137,6 +137,17 @@ test('skorsing yang dicabut berakhir hari ini, hilang dari daftar, dan mahasiswa
         ->and($pengajuan->bolehDaftarUlangDi(YudisiumEvent::factory()->create()))->toBeTrue();
 });
 
+test('daftar skorsing menyertakan nim mahasiswa yang dibaca FE', function () {
+    $this->mahasiswa->update(['nomor_induk' => '22/900003/SV/90003']);
+    skorsDariPopout();
+
+    $this->actingAs($this->superAdmin, 'sanctum')
+        ->getJson('/api/admin/skorsing')
+        ->assertOk()
+        ->assertJsonPath('data.0.nim', '22/900003/SV/90003')
+        ->assertJsonPath('data.0.nomor_induk', '22/900003/SV/90003');
+});
+
 test('staf akademik juga bisa skorsing, mahasiswa tidak', function () {
     $staf = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'staf_akademik'])->id]);
 

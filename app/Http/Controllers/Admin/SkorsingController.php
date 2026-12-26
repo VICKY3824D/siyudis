@@ -105,6 +105,8 @@ class SkorsingController extends Controller
             'berita_acara_id' => $skorsing->berita_acara_id,
             'nama' => $mahasiswa?->nama,
             'nomor_induk' => $mahasiswa?->nomor_induk,
+            // FE membaca NIM mahasiswa sebagai nim
+            'nim' => $mahasiswa?->nomor_induk,
             'program_studi' => $mahasiswa?->programStudi?->only(['id', 'nama_prodi']),
             'durasi' => $skorsing->durasi,
             'satuan' => $skorsing->satuan,
