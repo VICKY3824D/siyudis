@@ -170,9 +170,20 @@ function ubahIpk(float $ipk)
         ]);
 }
 
-test('data yang sudah dikonfirmasi mahasiswa terkunci (usulan T-30)', function () {
+test('staf masih bisa mengubah data yang sudah dikonfirmasi selama BA belum diajukan, dan konfirmasinya direset', function () {
     kirimDraft();
     $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    ubahIpk(3.5)->assertOk();
+
+    expect(statusKonfirmasi())->toBe('menunggu')
+        ->and($this->pengajuan->fresh()->status)->toBe('waiting_student_confirmation');
+});
+
+test('data mahasiswa tidak bisa diubah setelah BA diajukan ke Kaprodi', function () {
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+    $this->beritaAcara->update(['status' => 'submitted']);
 
     ubahIpk(3.5)->assertStatus(409);
 
