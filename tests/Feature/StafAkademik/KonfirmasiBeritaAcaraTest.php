@@ -190,6 +190,31 @@ test('data mahasiswa tidak bisa diubah setelah BA diajukan ke Kaprodi', function
     expect(statusKonfirmasi())->toBe('dikonfirmasi');
 });
 
+test('draft konfirmasi dan pratinjau mahasiswa hanya berisi data dirinya sendiri sebelum BA terbit', function () {
+    $lain = User::factory()->create(['role_id' => $this->roleMahasiswa->id, 'program_studi_id' => $this->prodi->id, 'nama' => 'Mahasiswa Lain Rahasia']);
+    $pengajuanLain = PengajuanYudisium::factory()->create(['user_id' => $lain->id, 'yudisium_event_id' => $this->event->id, 'status' => 'final_checked_akademik']);
+    DataBeritaAcaraMahasiswa::factory()->create(['pengajuan_id' => $pengajuanLain->id]);
+    $this->beritaAcara->pengajuan()->attach($pengajuanLain->id);
+    kirimDraft();
+
+    $this->actingAs($this->mahasiswa, 'sanctum')
+        ->getJson('/api/pengajuan/me/berita-acara')
+        ->assertOk()
+        ->assertJsonCount(1, 'data.mahasiswa')
+        ->assertJsonPath('data.mahasiswa.0.pengajuan_id', $this->pengajuan->id);
+
+    $pratinjau = $this->actingAs($this->mahasiswa, 'sanctum')
+        ->getJson("/api/berita-acara/{$this->beritaAcara->id}/preview")
+        ->assertOk()
+        ->assertJsonPath('data.jumlah_mahasiswa', 1);
+
+    expect($pratinjau->json('data.html'))->not->toContain('Mahasiswa Lain Rahasia');
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->getJson("/api/berita-acara/{$this->beritaAcara->id}/preview")
+        ->assertJsonPath('data.jumlah_mahasiswa', 2);
+});
+
 test('saat BA ditolak pejabat, staf boleh mengubah data dan konfirmasinya direset (usulan T-30)', function () {
     kirimDraft();
     $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();

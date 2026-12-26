@@ -29,8 +29,13 @@ class BeritaAcaraPdfController extends Controller
             ], 403);
         }
 
-        $html = $this->builder->build($beritaAcara);
-        $jumlahMahasiswa = $beritaAcara->pengajuan()->count();
+        // Sebelum terbit, mahasiswa hanya melihat barisnya sendiri di pratinjau draft
+        $hanyaPengajuanId = $request->user()->role?->name === 'mahasiswa' && ! $beritaAcara->isTerbit()
+            ? $beritaAcara->pengajuan()->where('user_id', $request->user()->id)->value('pengajuan_yudisium.id')
+            : null;
+
+        $html = $this->builder->build($beritaAcara, $hanyaPengajuanId);
+        $jumlahMahasiswa = $hanyaPengajuanId ? 1 : $beritaAcara->pengajuan()->count();
 
         return response()->json([
             'status' => 'success',
