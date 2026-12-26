@@ -45,7 +45,7 @@ class PenerbitanBeritaAcaraService
     public function renderPdf(BeritaAcara $beritaAcara): string
     {
         return Pdf::loadHTML($this->builder->build($beritaAcara))
-            ->setPaper('A4', 'landscape')
+            ->setPaper('A4', 'portrait')
             ->output();
     }
 
