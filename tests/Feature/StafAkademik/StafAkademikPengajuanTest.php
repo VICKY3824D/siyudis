@@ -264,6 +264,23 @@ test('daftar pengajuan staf menyertakan predikat kelulusan yang diisi staf', fun
         ->assertJsonPath('data.data.0.penilaian.predikat_kelulusan', 'Dengan Pujian (Cumlaude)');
 });
 
+test('daftar pengajuan staf menyertakan atribut berita acara di penilaian', function () {
+    Sanctum::actingAs($this->stafAkademik);
+
+    DataBeritaAcaraMahasiswa::factory()->create([
+        'pengajuan_id' => $this->pengajuan->id,
+        'ipk' => 3.62,
+        'sks_ditempuh' => 154,
+        'similarity_index' => 9,
+    ]);
+
+    $this->getJson('/api/staf-akademik/pengajuan')
+        ->assertOk()
+        ->assertJsonPath('data.data.0.penilaian.ipk', '3.62')
+        ->assertJsonPath('data.data.0.penilaian.sks_ditempuh', 154)
+        ->assertJsonPath('data.data.0.penilaian.similarity_index', '9.00');
+});
+
 test('detail pengajuan staf menyertakan atribut penilaian yang dibaca FE saat verifikasi', function () {
     Sanctum::actingAs($this->stafAkademik);
 
