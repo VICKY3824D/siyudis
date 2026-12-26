@@ -20,10 +20,11 @@
         p { margin: 0 0 8px 0; text-align: justify; }
         .tabel-mahasiswa { width: 100%; border-collapse: collapse; margin: 6px 0 12px 0; font-size: 8.5pt; line-height: 1.25; table-layout: fixed; }
         .tabel-mahasiswa thead { display: table-header-group; }
+        .tabel-mahasiswa thead tr { background-color: #A5A5A5; }
         .tabel-mahasiswa tr { page-break-inside: avoid; }
         .tabel-mahasiswa th, .tabel-mahasiswa td { border: 1px solid #000; padding: 2px 2px; vertical-align: top; }
         .tabel-mahasiswa td { word-wrap: break-word; }
-        .tabel-mahasiswa th { font-size: 6.5pt; line-height: 1.15; font-weight: bold; text-align: center; vertical-align: middle; }
+        .tabel-mahasiswa th { background-color: #A5A5A5; font-size: 6.5pt; line-height: 1.15; font-weight: bold; text-align: center; vertical-align: middle; }
         .tabel-mahasiswa td.tengah { text-align: center; }
         .ttd { width: 100%; border-collapse: collapse; margin-top: 14px; page-break-inside: avoid; }
         .ttd td { border: none; padding: 0; vertical-align: top; width: 50%; }
