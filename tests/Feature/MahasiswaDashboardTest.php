@@ -1,11 +1,13 @@
 <?php
 
 use App\Models\BeritaAcara;
+use App\Models\BeritaAcaraApproval;
 use App\Models\PengajuanYudisium;
 use App\Models\ProgramStudi;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\YudisiumEvent;
+use Illuminate\Support\Carbon;
 
 beforeEach(function () {
     $this->prodi = ProgramStudi::factory()->create();
@@ -123,6 +125,51 @@ test('detail pengajuan sendiri menyertakan tracker (MHS-05)', function () {
         ->getJson('/api/pengajuan/me')
         ->assertOk()
         ->assertJsonPath('data.tracker.tahap_aktif', 2);
+});
+
+test('detail pengajuan sendiri menyertakan tanggal selesai tiap tahap dari cycle BA yang berjalan', function () {
+    $this->travelTo('2026-12-01 09:00:00');
+    $pengajuan = buatPengajuan('confirmed_by_student');
+    $beritaAcara = masukkanKeBa($pengajuan, 'approved_manit', [
+        'status_konfirmasi' => BeritaAcara::KONFIRMASI_DIKONFIRMASI,
+        'dikonfirmasi_at' => '2026-12-03 10:00:00',
+    ], ['current_cycle' => 2]);
+
+    $setujui = fn (int $cycle, string $role, string $waktu, string $status = BeritaAcaraApproval::STATUS_APPROVED) => BeritaAcaraApproval::factory()->create([
+        'berita_acara_id' => $beritaAcara->id,
+        'user_id' => $this->staf->id,
+        'cycle' => $cycle,
+        'role' => $role,
+        'status' => $status,
+        'acted_at' => $waktu,
+    ]);
+    $setujui(1, 'kaprodi', '2026-12-04 10:00:00');
+    $setujui(1, 'manit', '2026-12-05 10:00:00', BeritaAcaraApproval::STATUS_REJECTED);
+    $setujui(2, 'kaprodi', '2026-12-08 10:00:00');
+    $setujui(2, 'manit', '2026-12-09 10:00:00');
+
+    $this->actingAs($this->mahasiswa, 'sanctum')
+        ->getJson('/api/pengajuan/me')
+        ->assertOk()
+        ->assertJsonPath('data.verified_at', Carbon::parse('2026-12-01 09:00:00')->toISOString())
+        ->assertJsonPath('data.student_confirmed_at', Carbon::parse('2026-12-03 10:00:00')->toISOString())
+        ->assertJsonPath('data.kaprodi_approved_at', Carbon::parse('2026-12-08 10:00:00')->toISOString())
+        ->assertJsonPath('data.manit_signed_at', Carbon::parse('2026-12-09 10:00:00')->toISOString())
+        ->assertJsonPath('data.kadep_signed_at', null);
+});
+
+test('tanggal konfirmasi tidak dikirim selama mahasiswa belum memilih Data Benar', function () {
+    $pengajuan = buatPengajuan('waiting_student_confirmation');
+    masukkanKeBa($pengajuan, 'draft', [
+        'status_konfirmasi' => BeritaAcara::KONFIRMASI_MENUNGGU,
+        'dikonfirmasi_at' => now(),
+    ]);
+
+    $this->actingAs($this->mahasiswa, 'sanctum')
+        ->getJson('/api/pengajuan/me')
+        ->assertOk()
+        ->assertJsonPath('data.student_confirmed_at', null)
+        ->assertJsonPath('data.kaprodi_approved_at', null);
 });
 
 test('dashboard memakai periode yang sedang dibuka walau ada periode aktif lain yang dibuat belakangan', function () {

@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Exceptions\AksiDitolakException;
 use App\Http\Requests\StorePengajuanYudisiumRequest;
 use App\Http\Requests\UpdatePengajuanYudisiumRequest;
+use App\Models\BeritaAcara;
+use App\Models\BeritaAcaraApproval;
 use App\Models\FormField;
 use App\Models\PengajuanFieldValue;
 use App\Models\PengajuanYudisium;
@@ -16,6 +18,7 @@ use App\Services\TrackerPengajuanService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -266,9 +269,42 @@ class PengajuanYudisiumController extends Controller
                 ...$pengajuan->toArray(),
                 ...$this->infoSkorsing($pengajuan),
                 ...$this->infoDaftarUlang($pengajuan),
+                ...$this->tanggalTahapan($pengajuan),
                 'tracker' => $this->tracker->untuk($pengajuan),
             ],
         ]);
+    }
+
+    /**
+     * Tanggal selesai tiap tahap yang ditampilkan dashboard mahasiswa di bawah tanda selesai.
+     * Persetujuan pejabat hanya diambil dari cycle BA yang sedang berjalan, jadi persetujuan
+     * sebelum BA dikembalikan tidak ikut tampil.
+     *
+     * @return array{verified_at: string|null, student_confirmed_at: string|null, kaprodi_approved_at: string|null, manit_signed_at: string|null, kadep_signed_at: string|null}
+     */
+    private function tanggalTahapan(PengajuanYudisium $pengajuan): array
+    {
+        $beritaAcara = $pengajuan->beritaAcaraTerakhir();
+
+        $disetujui = $beritaAcara?->approvals()
+            ->where('cycle', $beritaAcara->current_cycle ?? 1)
+            ->where('status', BeritaAcaraApproval::STATUS_APPROVED)
+            ->pluck('acted_at', 'role');
+
+        $dikonfirmasi = $beritaAcara?->pivot->status_konfirmasi === BeritaAcara::KONFIRMASI_DIKONFIRMASI;
+
+        return [
+            'verified_at' => $this->keIso($beritaAcara?->pivot->created_at),
+            'student_confirmed_at' => $dikonfirmasi ? $this->keIso($beritaAcara->pivot->dikonfirmasi_at) : null,
+            'kaprodi_approved_at' => $this->keIso($disetujui?->get('kaprodi')),
+            'manit_signed_at' => $this->keIso($disetujui?->get('manit')),
+            'kadep_signed_at' => $this->keIso($disetujui?->get('kadep')),
+        ];
+    }
+
+    private function keIso(mixed $tanggal): ?string
+    {
+        return $tanggal ? Carbon::parse($tanggal)->toISOString() : null;
     }
 
     /**
