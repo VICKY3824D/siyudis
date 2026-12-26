@@ -206,6 +206,40 @@ test('allows checklist when mahasiswa is bebas pelanggaran', function () {
     expect($this->pengajuan->fresh()->status)->toBe('verified_akademik');
 });
 
+test('staf bisa memverifikasi hanya dengan predikat, atribut lain menyusul di draft BA', function () {
+    Sanctum::actingAs($this->stafAkademik);
+
+    $this->putJson('/api/staf-akademik/pengajuan/'.$this->pengajuan->id.'/penilaian', ['predikat' => 'Cumlaude'])
+        ->assertOk();
+
+    $this->postJson('/api/staf-akademik/pengajuan/'.$this->pengajuan->id.'/checklist')->assertOk();
+
+    $penilaian = $this->pengajuan->fresh()->dataBeritaAcara;
+    expect($penilaian->predikat)->toBe('Cumlaude')
+        ->and($penilaian->sks_ditempuh)->toBeNull()
+        ->and($penilaian->isLengkap())->toBeFalse();
+});
+
+test('atribut yang tidak dikirim tidak menimpa isian staf sebelumnya', function () {
+    Sanctum::actingAs($this->stafAkademik);
+    DataBeritaAcaraMahasiswa::factory()->create(['pengajuan_id' => $this->pengajuan->id, 'sks_ditempuh' => 146]);
+
+    $this->putJson('/api/staf-akademik/pengajuan/'.$this->pengajuan->id.'/penilaian', ['predikat' => 'Cumlaude'])
+        ->assertOk();
+
+    expect($this->pengajuan->fresh()->dataBeritaAcara->sks_ditempuh)->toBe(146);
+});
+
+test('atribut yang diisi tetap divalidasi formatnya', function () {
+    Sanctum::actingAs($this->stafAkademik);
+
+    $this->putJson('/api/staf-akademik/pengajuan/'.$this->pengajuan->id.'/penilaian', [
+        'predikat' => 'Cumlaude',
+        'ipk' => 5,
+        'status_judul_pa' => 'mungkin',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['ipk', 'status_judul_pa']);
+});
+
 test('cannot checklist before penilaian is filled', function () {
     Sanctum::actingAs($this->stafAkademik);
 
