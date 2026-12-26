@@ -9,7 +9,10 @@ use Illuminate\Support\Facades\Storage;
 
 class BeritaAcaraBuilder
 {
-    public function build(BeritaAcara $beritaAcara): string
+    /**
+     * Dengan $hanyaPengajuanId, tabel hanya berisi baris mahasiswa itu (pratinjau draft untuk mahasiswa).
+     */
+    public function build(BeritaAcara $beritaAcara, ?int $hanyaPengajuanId = null): string
     {
         $beritaAcara->loadMissing(['programStudi.kaprodi', 'approvals.user.tandaTangan']);
 
@@ -19,6 +22,7 @@ class BeritaAcaraBuilder
 
         $mahasiswaList = $beritaAcara->pengajuan()
             ->with(['user', 'dataBeritaAcara'])
+            ->when($hanyaPengajuanId, fn ($query) => $query->whereKey($hanyaPengajuanId))
             ->get();
 
         $tabelMahasiswa = $this->buildTabelMahasiswa($mahasiswaList);

@@ -46,7 +46,8 @@ class PengajuanKonfirmasiController extends Controller
                 'terbit_at' => $beritaAcara->terbit_at,
                 'bisa_diunduh' => $beritaAcara->isTerbit(),
                 'status_konfirmasi' => $beritaAcara->pengajuan->firstWhere('id', $pengajuan->id)?->pivot->status_konfirmasi,
-                'mahasiswa' => MahasiswaBeritaAcaraResource::collection($beritaAcara->pengajuan),
+                // Mahasiswa hanya melihat barisnya sendiri di draft konfirmasi (alur FE)
+                'mahasiswa' => MahasiswaBeritaAcaraResource::collection($beritaAcara->pengajuan->where('id', $pengajuan->id)->values()),
             ],
         ]);
     }

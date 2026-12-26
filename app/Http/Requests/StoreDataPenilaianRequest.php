@@ -11,18 +11,21 @@ class StoreDataPenilaianRequest extends FormRequest
         return true;
     }
 
+    /**
+     * Saat verifikasi cukup predikat; atribut lain boleh menyusul dan dicek lengkap sebelum draft dikirim.
+     */
     public function rules(): array
     {
         return [
-            'ipk' => ['required', 'numeric', 'min:0', 'max:4'],
-            'persen_nilai_d' => ['required', 'numeric', 'min:0', 'max:100'],
-            'sks_ditempuh' => ['required', 'integer', 'min:0'],
-            'similarity_index' => ['required', 'numeric', 'min:0', 'max:100'],
-            'skor_bahasa_inggris' => ['required', 'integer', 'min:0'],
+            'ipk' => ['nullable', 'numeric', 'min:0', 'max:4'],
+            'persen_nilai_d' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'sks_ditempuh' => ['nullable', 'integer', 'min:0'],
+            'similarity_index' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'skor_bahasa_inggris' => ['nullable', 'integer', 'min:0'],
             'sertifikat_level' => ['nullable', 'string', 'max:255'],
-            'status_judul_pa' => ['required', 'string', 'in:disetujui,tidak_disetujui'],
+            'status_judul_pa' => ['nullable', 'string', 'in:disetujui,tidak_disetujui'],
             'sertifikat_kompetensi' => ['nullable', 'string', 'max:255'],
-            'status_bebas_pelanggaran' => ['required', 'boolean'],
+            'status_bebas_pelanggaran' => ['nullable', 'boolean'],
             'predikat' => ['nullable', 'string', 'max:100'],
             'jenis_tes_bahasa_inggris' => ['nullable', 'string', 'max:100'],
             'judul_pa' => ['nullable', 'string', 'max:500'],

@@ -88,6 +88,9 @@ class StafAkademikPengajuanController extends Controller
             'notificationLogs' => fn ($query) => $query->latest('id'),
         ]);
 
+        // Verifikasi di FE membaca atribut penilaian dari penilaian, bukan data_berita_acara
+        $pengajuan->setAttribute('penilaian', $pengajuan->dataBeritaAcara);
+
         return response()->json([
             'status' => 'success',
             'data' => $pengajuan,
@@ -140,15 +143,6 @@ class StafAkademikPengajuanController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'Berita acara mahasiswa ini sedang diproses atau sudah terbit, data penilaian tidak dapat diubah.',
-            ], 409);
-        }
-
-        // Data yang sudah dikonfirmasi mahasiswa terkunci, kecuali BA sedang ditolak pejabat (usulan T-30)
-        if ($beritaAcara?->pivot->status_konfirmasi === BeritaAcara::KONFIRMASI_DIKONFIRMASI
-            && $beritaAcara->status !== BeritaAcara::STATUS_DITOLAK) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Data sudah dikonfirmasi mahasiswa dan terkunci. Data hanya bisa diubah saat berita acara dikembalikan pejabat.',
             ], 409);
         }
 
