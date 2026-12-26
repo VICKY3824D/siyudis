@@ -54,6 +54,7 @@ class BeritaAcaraBuilder
             '{{gelar}}' => $this->escape(self::GELAR_PER_PRODI[$programStudi->kode] ?? self::GELAR_BAWAAN),
             '{{hari_yudisium}}' => $this->escape($tanggalYudisium?->translatedFormat('l') ?? '-'),
             '{{tanggal_yudisium}}' => $this->escape($tanggalYudisium?->translatedFormat('j F Y') ?? '-'),
+            '{{jam_yudisium}}' => $this->escape($tanggalYudisium?->format('H.i') ?? '-'),
             '{{periode}}' => $this->escape($beritaAcara->periode ?? '-'),
             '{{nomor_surat}}' => $this->escape($beritaAcara->nomor_surat ?? '-'),
             '{{tanggal_surat}}' => $this->escape($beritaAcara->tanggal_surat ?? '-'),

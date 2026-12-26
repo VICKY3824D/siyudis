@@ -442,7 +442,7 @@ test('dokumen BA bawaan mengikuti format BA asli: tabel, gelar, tanggal rapat, d
         'nama' => 'Mahasiswa Contoh',
         'nomor_induk' => '22/000001/SV/00001',
     ]);
-    $event = YudisiumEvent::factory()->create(['tgl_yudisium' => '2026-06-30']);
+    $event = YudisiumEvent::factory()->create(['tgl_yudisium' => '2026-06-30 13:30:00']);
     $pengajuan = PengajuanYudisium::factory()->create([
         'user_id' => $mahasiswa->id,
         'yudisium_event_id' => $event->id,
@@ -475,7 +475,7 @@ test('dokumen BA bawaan mengikuti format BA asli: tabel, gelar, tanggal rapat, d
         ->and($html)->toContain('0%')
         ->and($html)->toContain('7%')
         ->and($html)->toContain('TEVocS: 70')
-        ->and($html)->toContain('Hari Selasa tanggal 30 Juni 2026 Pukul 09.00 WIB')
+        ->and($html)->toContain('Hari Selasa tanggal 30 Juni 2026 Pukul 13.30 WIB')
         ->and($html)->toContain('Sarjana Terapan Teknologi Rekayasa Perangkat Lunak')
         ->and($html)->toContain('Sarjana Terapan Komputer (S.Tr.Kom.)')
         ->and($html)->toContain('NIP. 111198212201610101')

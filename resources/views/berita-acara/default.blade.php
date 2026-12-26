@@ -53,7 +53,7 @@
         <p>{{nomor_surat}}</p>
     </div>
 
-    <p>Hari {{hari_yudisium}} tanggal {{tanggal_yudisium}} Pukul 09.00 WIB telah dilaksanakan Rapat Yudisium Program Studi Sarjana Terapan {{nama_prodi}} {{periode}} oleh Pengurus Departemen Teknik Elektro dan Informatika SV UGM. Berikut adalah nama peserta yudisium periode ini:</p>
+    <p>Hari {{hari_yudisium}} tanggal {{tanggal_yudisium}} Pukul {{jam_yudisium}} WIB telah dilaksanakan Rapat Yudisium Program Studi Sarjana Terapan {{nama_prodi}} {{periode}} oleh Pengurus Departemen Teknik Elektro dan Informatika SV UGM. Berikut adalah nama peserta yudisium periode ini:</p>
 
     {{tabel_mahasiswa}}
 
