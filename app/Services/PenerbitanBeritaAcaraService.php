@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\BeritaAcara;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * Penerbitan BA (STF-17, K-13): PDF final dirender sekali dari generator HTML + DomPDF
@@ -49,10 +50,17 @@ class PenerbitanBeritaAcaraService
             ->output();
     }
 
+    /**
+     * Nama file unduhan, misalnya "Berita Acara Yudisium TRIK - 30 Juni 2026.pdf".
+     */
     public function namaFile(BeritaAcara $beritaAcara): string
     {
-        $beritaAcara->loadMissing('programStudi');
+        $beritaAcara->loadMissing(['programStudi', 'yudisiumEvent']);
 
-        return 'berita-acara-'.str_replace(['/', '\\'], '-', $beritaAcara->programStudi->nama_prodi.'-'.$beritaAcara->periode).'.pdf';
+        $keterangan = $beritaAcara->yudisiumEvent?->tgl_yudisium?->locale('id')->translatedFormat('j F Y') ?? $beritaAcara->periode;
+        $nama = "Berita Acara Yudisium {$beritaAcara->programStudi->label()} - {$keterangan}";
+
+        // Karakter yang tidak boleh ada di nama file atau header diganti tanda hubung
+        return preg_replace('/[^A-Za-z0-9 ().-]+/', '-', Str::ascii($nama)).'.pdf';
     }
 }

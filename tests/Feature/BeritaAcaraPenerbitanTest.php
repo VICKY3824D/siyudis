@@ -40,6 +40,7 @@ beforeEach(function () {
         'program_studi_id' => $this->prodi->id,
         'diajukan_by' => $this->staf->id,
         'status' => 'approved_manit',
+        'nomor_surat' => '10003/UN1/SV.2.6/DTEDI/PK.04.00/2026',
     ]);
     $this->ba->pengajuan()->attach($pengajuan->id);
 
@@ -82,6 +83,22 @@ test('unduhan BA terbit memakai file final, tidak dirender ulang (N-03)', functi
         ->assertHeader('Content-Type', 'application/pdf');
 
     expect($response->streamedContent())->toBe('%PDF-final-tersimpan');
+});
+
+test('nama file unduhan memuat kode prodi dan tanggal yudisium', function () {
+    $this->prodi->update(['nama_prodi' => 'Teknologi Rekayasa Instrumentasi dan Kontrol (TRIK)']);
+    $this->ba->yudisiumEvent->update(['tgl_yudisium' => '2026-06-30 09:00:00']);
+    $namaFile = fn (): string => $this->actingAs($this->staf, 'sanctum')
+        ->get("/api/berita-acara/{$this->ba->id}/export")
+        ->assertOk()
+        ->assertHeader('Access-Control-Expose-Headers', 'Content-Disposition')
+        ->headers->get('Content-Disposition');
+
+    expect($namaFile())->toContain('filename="Draft Berita Acara Yudisium TRIK - 30 Juni 2026.pdf"');
+
+    terbitkanLewatKadep();
+
+    expect($namaFile())->toContain('filename="Berita Acara Yudisium TRIK - 30 Juni 2026.pdf"');
 });
 
 test('mahasiswa mengunduh BA resmi setelah terbit (MHS-10)', function () {
