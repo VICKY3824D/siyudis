@@ -197,10 +197,10 @@ test('daftar pengajuan staf memuat ID dan status BA untuk tiap mahasiswa', funct
         ->and($data[$belumMasukBa->id])->toMatchArray(['berita_acara_id' => $this->beritaAcara->id, 'berita_acara_status' => 'draft']);
 });
 
-test('daftar pengajuan staf memuat nomor dan tanggal surat BA prodi masing-masing', function () {
+test('daftar pengajuan staf memuat nomor, tanggal surat, dan periode BA prodi masing-masing', function () {
     $prodiLain = ProgramStudi::factory()->create();
     $pengajuanProdiLain = pengajuanMasuk(mahasiswaProdi($prodiLain));
-    $this->beritaAcara->update(['nomor_surat' => '10001/UN1/SV.2.6/DTEDI/PK.04.00/2026', 'tanggal_surat' => '2026-06-30']);
+    $this->beritaAcara->update(['nomor_surat' => '10001/UN1/SV.2.6/DTEDI/PK.04.00/2026', 'tanggal_surat' => '2026-06-30', 'periode' => 'Periode I']);
     BeritaAcara::factory()->create([
         'yudisium_event_id' => $this->event->id,
         'program_studi_id' => $prodiLain->id,
@@ -208,13 +208,14 @@ test('daftar pengajuan staf memuat nomor dan tanggal surat BA prodi masing-masin
         'status' => 'draft',
         'nomor_surat' => '10002/UN1/SV.2.6/DTEDI/PK.04.00/2026',
         'tanggal_surat' => '2026-07-01',
+        'periode' => 'Periode II',
     ]);
 
     $data = collect($this->actingAs($this->staf, 'sanctum')->getJson('/api/staf-akademik/pengajuan')->assertOk()->json('data.data'))
         ->keyBy('id');
 
-    expect($data[$this->pengajuan->id])->toMatchArray(['nomor_surat' => '10001/UN1/SV.2.6/DTEDI/PK.04.00/2026', 'tanggal_surat' => '2026-06-30'])
-        ->and($data[$pengajuanProdiLain->id])->toMatchArray(['nomor_surat' => '10002/UN1/SV.2.6/DTEDI/PK.04.00/2026', 'tanggal_surat' => '2026-07-01']);
+    expect($data[$this->pengajuan->id])->toMatchArray(['nomor_surat' => '10001/UN1/SV.2.6/DTEDI/PK.04.00/2026', 'tanggal_surat' => '2026-06-30', 'periode_berita_acara' => 'Periode I'])
+        ->and($data[$pengajuanProdiLain->id])->toMatchArray(['nomor_surat' => '10002/UN1/SV.2.6/DTEDI/PK.04.00/2026', 'tanggal_surat' => '2026-07-01', 'periode_berita_acara' => 'Periode II']);
 });
 
 test('catatan revisi mahasiswa, staf memperbaiki data dan tandai benar lagi, lalu draft dikirim ulang', function () {
