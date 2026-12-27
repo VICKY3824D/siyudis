@@ -96,8 +96,13 @@ class GuideDocument extends Model
         };
     }
 
-    public static function bolehDikelola(string $kategori, ?string $role): bool
+    /**
+     * Cukup salah satu role akun yang berwenang, karena staf bisa merangkap super admin.
+     *
+     * @param  list<string>  $namaRole
+     */
+    public static function bolehDikelola(string $kategori, array $namaRole): bool
     {
-        return in_array($role, self::KATEGORI[$kategori]['pengelola'] ?? [], true);
+        return array_intersect($namaRole, self::KATEGORI[$kategori]['pengelola'] ?? []) !== [];
     }
 }

@@ -17,7 +17,7 @@ class StoreGuideDocumentRequest extends FormRequest
         $kategori = (string) $this->input('kategori');
 
         return ! array_key_exists($kategori, GuideDocument::KATEGORI)
-            || GuideDocument::bolehDikelola($kategori, $this->user()?->role?->name);
+            || GuideDocument::bolehDikelola($kategori, $this->user()?->namaRole() ?? []);
     }
 
     /**

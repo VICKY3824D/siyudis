@@ -78,7 +78,7 @@ class GuideDocumentController extends Controller
 
     public function destroy(Request $request, GuideDocument $guideDocument): Response|JsonResponse
     {
-        if (! GuideDocument::bolehDikelola($guideDocument->kategori, $request->user()->role?->name)) {
+        if (! GuideDocument::bolehDikelola($guideDocument->kategori, $request->user()->namaRole())) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Anda tidak berwenang menghapus dokumen ini.',
