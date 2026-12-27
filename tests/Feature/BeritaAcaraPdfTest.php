@@ -388,6 +388,7 @@ test('preview dan export tetap menampilkan tanda tangan serta nama approver saat
         'program_studi_id' => $prodi->id,
         'diajukan_by' => $stafAkademik->id,
         'status' => 'diajukan',
+        'nomor_surat' => '10003/UN1/SV.2.6/DTEDI/PK.04.00/2026',
     ]);
     $beritaAcara->pengajuan()->attach($pengajuan->id);
 

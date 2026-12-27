@@ -85,6 +85,7 @@ beforeEach(function () {
         'program_studi_id' => $this->prodiA->id,
         'diajukan_by' => $this->stafAkademik->id,
         'status' => 'diajukan',
+        'nomor_surat' => '10003/UN1/SV.2.6/DTEDI/PK.04.00/2026',
     ]);
     $this->ba->pengajuan()->attach($this->pengajuan->pluck('id'));
 });
@@ -504,3 +505,36 @@ test('berita acara tidak terbit kalau NIP pejabat yang sudah menyetujui tidak va
         ->and($this->ba->fresh()->status)->toBe('approved_manit')
         ->and($this->ba->fresh()->terbit_at)->toBeNull();
 })->with(['kaprodi', 'manit']);
+
+// --- Nomor berita acara ---
+
+test('berita acara tanpa nomor ditolak di tahap Kadep dan bisa disetujui setelah nomor diisi', function () {
+    setujuiManit($this->ba, $this->kaprodiA, $this->manit);
+    $this->ba->update(['nomor_surat' => null]);
+
+    $this->actingAs($this->kadep, 'sanctum')
+        ->patchJson("/api/kadep/berita-acara/{$this->ba->id}/approve")
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Berita acara belum bisa terbit karena nomornya belum diisi. Hubungi staf akademik.');
+
+    expect($this->ba->fresh()->status)->toBe('approved_manit')
+        ->and($this->ba->fresh()->approvalForRole('kadep'))->toBeNull();
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$this->ba->id}", ['nomor_surat' => '10001/UN1/SV.2.6/DTEDI/PK.04.00/2026'])
+        ->assertOk();
+
+    $this->actingAs($this->kadep, 'sanctum')
+        ->patchJson("/api/kadep/berita-acara/{$this->ba->id}/approve")
+        ->assertOk();
+
+    expect($this->ba->fresh()->status)->toBe('completed');
+});
+
+test('kaprodi tetap bisa menyetujui berita acara yang nomornya belum diisi', function () {
+    $this->ba->update(['nomor_surat' => null]);
+
+    $this->actingAs($this->kaprodiA, 'sanctum')
+        ->patchJson("/api/kaprodi/berita-acara/{$this->ba->id}/approve")
+        ->assertOk();
+});
