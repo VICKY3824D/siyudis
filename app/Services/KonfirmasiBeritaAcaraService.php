@@ -217,6 +217,15 @@ class KonfirmasiBeritaAcaraService
             throw new AksiDitolakException('Berita acara belum bisa dikirim ke Kaprodi.', 422, ['masalah' => $masalah]);
         }
 
+        $tanpaNip = $this->pejabatTanpaNip($beritaAcara);
+
+        if ($tanpaNip !== []) {
+            throw new AksiDitolakException(
+                'Berita acara belum bisa dikirim ke Kaprodi. NIP belum diisi untuk '.implode(', ', $tanpaNip).'. Hubungi super admin.',
+                422,
+            );
+        }
+
         $programStudi = $beritaAcara->programStudi;
 
         // Template dikunci di sini: yang disetujui pejabat sama dengan yang terbit
@@ -252,7 +261,26 @@ class KonfirmasiBeritaAcaraService
         return in_array($beritaAcara->status, BeritaAcara::STATUS_BISA_DIUBAH, true)
             && $beritaAcara->draft_dikirim_at !== null
             && $mahasiswa->isNotEmpty()
-            && $this->masalahPengajuan($beritaAcara, $mahasiswa) === [];
+            && $this->masalahPengajuan($beritaAcara, $mahasiswa) === []
+            && $this->pejabatTanpaNip($beritaAcara) === [];
+    }
+
+    /**
+     * Pejabat aktif yang akan mengesahkan BA ini tetapi NIP-nya belum valid.
+     *
+     * @return list<string>
+     */
+    private function pejabatTanpaNip(BeritaAcara $beritaAcara): array
+    {
+        return User::query()
+            ->with('role')
+            ->whereIn('kunci_jabatan', ["kaprodi-{$beritaAcara->program_studi_id}", 'manit', 'kadep'])
+            ->orderBy('id')
+            ->get()
+            ->reject(fn (User $pejabat): bool => $pejabat->punyaNip())
+            ->map(fn (User $pejabat): string => "{$pejabat->nama} (".ucfirst($pejabat->role->name).')')
+            ->values()
+            ->all();
     }
 
     /**

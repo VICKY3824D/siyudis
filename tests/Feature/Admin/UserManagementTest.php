@@ -418,3 +418,109 @@ test('database menolak kadep aktif kedua tapi menerima kadep nonaktif (usulan T-
     expect(fn () => buatUser('kadep'))->toThrow(QueryException::class)
         ->and($kadep->fresh()->kunci_jabatan)->toBe('kadep');
 });
+
+// --- NIP pejabat ---
+
+test('akun pejabat baru menyimpan NIP tanpa spasi', function () {
+    $this->actingAs($this->admin, 'sanctum')
+        ->postJson('/api/admin/users', [
+            'nama' => 'Kadep Baru',
+            'email' => 'kadep.baru@ugm.ac.id',
+            'role_ids' => [$this->roles['kadep']->id],
+            'nomor_induk' => '19821222 201610 1 001',
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.nomor_induk', '198212222016101001');
+});
+
+test('akun pejabat baru tanpa NIP yang valid ditolak 422', function (string $jabatan, ?string $nip, string $pesan) {
+    $this->actingAs($this->admin, 'sanctum')
+        ->postJson('/api/admin/users', [
+            'nama' => 'Pejabat Baru',
+            'email' => 'pejabat.baru@ugm.ac.id',
+            'role_ids' => [$this->roles[$jabatan]->id],
+            'program_studi_id' => $this->prodiA->id,
+            'nomor_induk' => $nip,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['nomor_induk' => $pesan]);
+
+    $this->assertDatabaseMissing('users', ['email' => 'pejabat.baru@ugm.ac.id']);
+})->with([
+    'kaprodi kosong' => ['kaprodi', null, 'NIP wajib diisi untuk Kaprodi, Manit, dan Kadep.'],
+    'manit kosong' => ['manit', null, 'NIP wajib diisi untuk Kaprodi, Manit, dan Kadep.'],
+    'kadep kosong' => ['kadep', null, 'NIP wajib diisi untuk Kaprodi, Manit, dan Kadep.'],
+    'kurang dari 18 angka' => ['kadep', '19821222', 'NIP harus terdiri dari 18 angka.'],
+    'bukan angka' => ['kadep', 'STAFF-abcdefgh1234', 'NIP harus terdiri dari 18 angka.'],
+]);
+
+test('NIP yang sudah dipakai akun lain ditolak 422', function () {
+    buatUser('staf_akademik', ['nomor_induk' => '198212222016101001']);
+    $kadep = buatUser('kadep');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$kadep->id}", ['nomor_induk' => '198212222016101001'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['nomor_induk' => 'NIP sudah dipakai akun lain.']);
+});
+
+test('NIP pejabat bisa dilengkapi selama periode berjalan dan tercatat di riwayat', function () {
+    bukaPeriode();
+    $kadep = buatUser('kadep', ['nomor_induk' => 'STAFF-abc12345']);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$kadep->id}", [
+            'nama' => $kadep->nama,
+            'role_ids' => [$this->roles['kadep']->id],
+            'program_studi_id' => null,
+            'nomor_induk' => '198212222016101001',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.nomor_induk', '198212222016101001');
+
+    $riwayat = RiwayatPerubahan::where('target_user_id', $kadep->id)->sole();
+
+    expect($riwayat->ringkasan)->toBe("NIP {$kadep->nama} diubah")
+        ->and($riwayat->detail()->sole()->only(['field', 'nilai_lama', 'nilai_baru']))->toBe([
+            'field' => 'nomor_induk',
+            'nilai_lama' => 'STAFF-abc12345',
+            'nilai_baru' => '198212222016101001',
+        ]);
+});
+
+test('akun mahasiswa dari login Google wajib diberi NIP saat dijadikan pejabat', function () {
+    $calon = buatUser('mahasiswa', ['nomor_induk' => 'nama.orang']);
+    $payload = ['role_ids' => [$this->roles['kadep']->id]];
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$calon->id}", $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('nomor_induk');
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$calon->id}", [...$payload, 'nomor_induk' => '198212222016101001'])
+        ->assertOk()
+        ->assertJsonPath('data.role.name', 'kadep')
+        ->assertJsonPath('data.nomor_induk', '198212222016101001');
+});
+
+test('NIM mahasiswa tidak bisa diubah dari manajemen pengguna', function () {
+    $mahasiswa = buatUser('mahasiswa', ['nomor_induk' => '24/111111/SV/00001']);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$mahasiswa->id}", ['nomor_induk' => '198212222016101001'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('nomor_induk');
+
+    expect($mahasiswa->fresh()->nomor_induk)->toBe('24/111111/SV/00001');
+});
+
+test('NIP staf opsional dan nomor lamanya tetap kalau dikosongkan', function () {
+    $staf = buatUser('staf_akademik', ['nomor_induk' => 'STAFF-abc12345']);
+
+    $this->actingAs($this->admin, 'sanctum')
+        ->putJson("/api/admin/users/{$staf->id}", ['nama' => 'Staf Ganti Nama', 'nomor_induk' => ''])
+        ->assertOk()
+        ->assertJsonPath('data.nama', 'Staf Ganti Nama')
+        ->assertJsonPath('data.nomor_induk', 'STAFF-abc12345');
+});

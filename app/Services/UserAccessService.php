@@ -23,7 +23,7 @@ class UserAccessService
     /**
      * Buat akun non-mahasiswa dengan satu role atau role ganda staf + super admin.
      *
-     * @param  array{nama: string, email: string, role_id?: int, role_ids?: list<int>, program_studi_id?: int|null}  $data
+     * @param  array{nama: string, email: string, role_id?: int, role_ids?: list<int>, program_studi_id?: int|null, nomor_induk?: string|null}  $data
      */
     public function buat(array $data): User
     {
@@ -31,7 +31,7 @@ class UserAccessService
             $roles = Role::query()->whereKey($data['role_ids'] ?? [$data['role_id']])->get();
 
             $user = User::create([
-                'nomor_induk' => 'STAFF-'.Str::random(8),
+                'nomor_induk' => $data['nomor_induk'] ?? 'STAFF-'.Str::random(8),
                 'nama' => $data['nama'],
                 'email' => $data['email'],
                 'role_id' => $this->roleUtama($roles)->id,
@@ -49,10 +49,15 @@ class UserAccessService
      * Ubah role dan/atau prodi user. Role ganda dikirim lewat role_ids; super admin
      * terakhir harus menunjuk super admin lain sebelum melepas role super admin.
      *
-     * @param  array{nama?: string, role_id?: int, role_ids?: list<int>, program_studi_id?: int|null}  $data
+     * @param  array{nama?: string, role_id?: int, role_ids?: list<int>, program_studi_id?: int|null, nomor_induk?: string|null}  $data
      */
     public function ubahAkses(User $pelaku, User $user, array $data): User
     {
+        // NIP yang dikosongkan berarti tidak diubah
+        if (($data['nomor_induk'] ?? null) === null) {
+            unset($data['nomor_induk']);
+        }
+
         return DB::transaction(function () use ($pelaku, $user, $data) {
             $user = User::query()->with(['role', 'roles', 'programStudi'])->lockForUpdate()->findOrFail($user->id);
 
@@ -83,6 +88,7 @@ class UserAccessService
             }
 
             $prodiLama = $user->programStudi?->nama_prodi;
+            $nomorIndukLama = $user->nomor_induk;
             $user->update(Arr::except($data, ['role_ids']) + ['role_id' => $roleBaru?->id]);
 
             if ($rolesBaru !== null) {
@@ -91,7 +97,7 @@ class UserAccessService
 
             $user->load(['role', 'roles', 'programStudi']);
 
-            $this->catatPerubahanAkses($pelaku, $user, $namaRoleLama, $prodiLama);
+            $this->catatPerubahanAkses($pelaku, $user, $namaRoleLama, $prodiLama, $nomorIndukLama);
 
             return $user;
         });
@@ -248,11 +254,11 @@ class UserAccessService
     }
 
     /**
-     * Catat perubahan role dan/atau prodi user ke riwayat (N-06).
+     * Catat perubahan role, prodi, dan/atau NIP user ke riwayat (N-06).
      *
      * @param  list<string>  $namaRoleLama
      */
-    private function catatPerubahanAkses(User $pelaku, User $user, array $namaRoleLama, ?string $prodiLama): void
+    private function catatPerubahanAkses(User $pelaku, User $user, array $namaRoleLama, ?string $prodiLama, ?string $nomorIndukLama): void
     {
         $perubahan = [];
         $roleLama = collect($namaRoleLama)->sort()->implode(', ') ?: null;
@@ -266,6 +272,12 @@ class UserAccessService
             $perubahan['program_studi'] = ['lama' => $prodiLama, 'baru' => $user->programStudi?->nama_prodi];
         }
 
+        $hanyaNip = $perubahan === [];
+
+        if ($nomorIndukLama !== $user->nomor_induk) {
+            $perubahan['nomor_induk'] = ['lama' => $nomorIndukLama, 'baru' => $user->nomor_induk];
+        }
+
         if ($perubahan === []) {
             return;
         }
@@ -275,7 +287,7 @@ class UserAccessService
             'akun',
             'perubahan_data',
             $user,
-            "Role/prodi {$user->nama} diubah",
+            ($hanyaNip ? 'NIP' : 'Role/prodi')." {$user->nama} diubah",
             null,
             $perubahan,
         );

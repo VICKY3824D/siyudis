@@ -227,6 +227,14 @@ class User extends Authenticatable
     }
 
     /**
+     * NIP 18 angka. Nomor sementara (STAFF-..., awalan email) dan NIM bukan NIP.
+     */
+    public function punyaNip(): bool
+    {
+        return preg_match('/^\d{18}\z/', (string) $this->nomor_induk) === 1;
+    }
+
+    /**
      * Alias nama untuk halaman FE yang membaca user.name (tabel mahasiswa di halaman Kaprodi/Manit/Kadep).
      */
     protected function name(): Attribute

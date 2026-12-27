@@ -467,3 +467,40 @@ test('approval di cycle baru terisolasi dari riwayat approval cycle sebelumnya',
         ->and(Storage::disk('public')->get($baCycle2->approvalForRole('kaprodi', 2)->signature_path))->toBe('kaprodi-c2')
         ->and(Storage::disk('public')->get($baCycle2->approvalForRole('kaprodi', 1)->signature_path))->toBe('kaprodi-c1');
 });
+
+// --- NIP pejabat ---
+
+test('pejabat tanpa NIP tidak dapat approve dan status berita acara tetap', function (string $role) {
+    $pejabat = ['kaprodi' => $this->kaprodiA, 'manit' => $this->manit, 'kadep' => $this->kadep][$role];
+
+    match ($role) {
+        'kaprodi' => null,
+        'manit' => setujuiKaprodi($this->ba, $this->kaprodiA),
+        'kadep' => setujuiManit($this->ba, $this->kaprodiA, $this->manit),
+    };
+    $statusAwal = $this->ba->fresh()->status;
+    $pejabat->update(['nomor_induk' => 'STAFF-abc12345']);
+
+    $this->actingAs($pejabat, 'sanctum')
+        ->patchJson("/api/{$role}/berita-acara/{$this->ba->id}/approve")
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'NIP Anda belum diisi. Lengkapi NIP di halaman profil atau hubungi super admin sebelum menyetujui.');
+
+    expect($this->ba->fresh()->status)->toBe($statusAwal)
+        ->and($this->ba->fresh()->approvalForRole($role))->toBeNull()
+        ->and(Storage::disk('public')->allFiles('tanda-tangan-snapshots'))->toBe([]);
+})->with(['kaprodi', 'manit', 'kadep']);
+
+test('berita acara tidak terbit kalau NIP pejabat yang sudah menyetujui tidak valid', function (string $role) {
+    setujuiManit($this->ba, $this->kaprodiA, $this->manit);
+    $pejabat = ['kaprodi' => $this->kaprodiA, 'manit' => $this->manit][$role];
+    $pejabat->update(['nomor_induk' => 'STAFF-abc12345']);
+
+    $response = $this->actingAs($this->kadep, 'sanctum')
+        ->patchJson("/api/kadep/berita-acara/{$this->ba->id}/approve")
+        ->assertUnprocessable();
+
+    expect($response->json('message'))->toContain("NIP {$pejabat->nama}")
+        ->and($this->ba->fresh()->status)->toBe('approved_manit')
+        ->and($this->ba->fresh()->terbit_at)->toBeNull();
+})->with(['kaprodi', 'manit']);

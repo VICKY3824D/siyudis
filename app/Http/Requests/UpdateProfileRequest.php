@@ -18,11 +18,16 @@ class UpdateProfileRequest extends FormRequest
 
     /**
      * Halaman profil approver di frontend mengirim `name`, form mahasiswa mengirim `nama`.
+     * NIP pejabat sering ditulis dengan spasi (19821222 201610 1 101).
      */
     protected function prepareForValidation(): void
     {
         if (! $this->has('nama') && $this->has('name')) {
             $this->merge(['nama' => $this->input('name')]);
+        }
+
+        if ($this->user()?->isPejabat() && is_string($this->input('nomor_induk'))) {
+            $this->merge(['nomor_induk' => preg_replace('/\s+/', '', $this->input('nomor_induk'))]);
         }
     }
 
@@ -42,7 +47,13 @@ class UpdateProfileRequest extends FormRequest
         // Email berasal dari SSO dan read-only (GLB-03, N-04): tidak divalidasi sehingga diabaikan.
         return [
             'nama' => ['sometimes', 'required', 'string', 'max:255'],
-            'nomor_induk' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('users', 'nomor_induk')->ignore($userId)],
+            'nomor_induk' => [
+                'sometimes',
+                'required',
+                'string',
+                $this->user()?->isPejabat() ? 'digits:18' : 'max:50',
+                Rule::unique('users', 'nomor_induk')->ignore($userId),
+            ],
             'program_studi_id' => ['sometimes', 'nullable', 'integer', Rule::exists('program_studi', 'id')],
             'avatar' => $avatarRules,
             'password' => ['sometimes', 'nullable', 'string', 'min:8', 'confirmed'],
@@ -70,6 +81,22 @@ class UpdateProfileRequest extends FormRequest
                     $validator->errors()->add('program_studi_id', 'Program studi tidak dapat diubah setelah mengajukan yudisium.');
                 }
             },
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        if (! $this->user()?->isPejabat()) {
+            return [];
+        }
+
+        return [
+            'nomor_induk.required' => 'NIP wajib diisi.',
+            'nomor_induk.digits' => 'NIP harus terdiri dari 18 angka.',
+            'nomor_induk.unique' => 'NIP sudah dipakai akun lain.',
         ];
     }
 
