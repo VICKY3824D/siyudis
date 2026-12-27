@@ -16,6 +16,13 @@ Repo ini berisi backend berupa REST API. Frontend ada di repo terpisah: [nadhira
 
 ## Setup Lokal
 
+Yang perlu disiapkan:
+
+- PHP 8.4 dengan ekstensi `pdo_mysql` dan `gd`, ditambah `pdo_sqlite` untuk menjalankan tes
+- Composer
+- MySQL
+- `upload_max_filesize` minimal `10M` dan `post_max_size` di atasnya (misalnya `12M`) di `php.ini`, karena dokumen panduan boleh sampai 10 MB
+
 ```bash
 git clone https://github.com/VICKY3824D/siyudis.git
 cd siyudis
@@ -24,20 +31,20 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-Atur koneksi database di `.env`, lalu:
+Buat database MySQL kosong (nama default `siyudis`), sesuaikan `DB_*` di `.env`, lalu:
 
 ```bash
 php artisan migrate --seed
 php artisan storage:link
 ```
 
-Seeder hanya mengisi role, program studi, dan form pengajuan default. Akun pengguna dibuat otomatis saat pertama kali login Google (sebagai mahasiswa). Untuk super admin pertama, login sekali lewat FE, lalu ubah role akun tersebut:
+Seeder hanya mengisi role, program studi, dan form pengajuan default. Akun mahasiswa dibuat otomatis saat pertama kali login Google. Untuk super admin pertama, login sekali lewat FE, lalu ubah role akun tersebut:
 
 ```bash
 php artisan tinker --execute '$id = App\Models\Role::where("name", "super_admin")->value("id"); $u = App\Models\User::where("email", "nama@ugm.ac.id")->firstOrFail(); $u->roles()->sync([$id]); $u->update(["role_id" => $id]);'
 ```
 
-Jalankan di Git Bash atau terminal Linux/macOS; PowerShell 5.1 membuang tanda kutip di dalam perintah ini. Setelah itu role akun lain diatur dari halaman super admin.
+Jalankan di Git Bash atau terminal Linux/macOS; PowerShell 5.1 membuang tanda kutip di dalam perintah ini. Setelah itu akun staf dan pejabat dibuat, dan role akun lain diatur, dari halaman super admin.
 
 ### Google OAuth
 
@@ -58,7 +65,9 @@ php artisan serve
 php artisan queue:work
 ```
 
-Queue worker wajib hidup karena notifikasi email dikirim lewat antrean.
+Jalankan keduanya di terminal terpisah. Queue worker wajib hidup karena notifikasi email dikirim lewat antrean.
+
+Di repo frontend, arahkan `VITE_API_URL` di `.env` ke backend ini: `http://localhost:8000/api`.
 
 ## Konfigurasi Penting
 
@@ -68,7 +77,7 @@ Queue worker wajib hidup karena notifikasi email dikirim lewat antrean.
 | --- | --- |
 | `GOOGLE_*` | Kredensial OAuth, lihat di atas |
 | `QUEUE_CONNECTION` | Default `database`. Butuh worker yang berjalan |
-| `MAIL_MAILER` | Untuk lokal cukup `log`: email ditulis ke `storage/logs/laravel.log` |
+| `MAIL_MAILER` | Untuk lokal cukup `log`: email ditulis ke `storage/logs/laravel.log`. Lihat [Notifikasi Email](#notifikasi-email) |
 | `NOTIFIKASI_WHATSAPP_ENABLED` | Default `false`. Provider WhatsApp belum ada; lihat [Notifikasi WhatsApp](#notifikasi-whatsapp-belum-selesai) |
 
 **config/siyudis.php**: domain email yang boleh login, batas ukuran dan tipe file upload per jenis (dokumen, tanda tangan, panduan, avatar), dan default jumlah data per halaman.
@@ -79,6 +88,43 @@ Queue worker wajib hidup karena notifikasi email dikirim lewat antrean.
 
 - Disk `local` (private): dokumen pengajuan mahasiswa, dokumen panduan, dan PDF BA terbit. Hanya bisa diakses lewat endpoint yang berotorisasi. Nilai field dokumen menyimpan path relatif, bukan URL.
 - Disk `public`: avatar dan tanda tangan pejabat. Butuh `storage:link`.
+
+## Notifikasi Email
+
+Email dikirim otomatis ke mahasiswa saat:
+
+- pengajuannya dikembalikan staf,
+- draft BA dikirim untuk dikonfirmasi,
+- BA terbit,
+- ia diskors atau dikeluarkan dari draft BA karena skorsing, dan
+- skorsingnya dicabut.
+
+Pengembalian BA oleh pejabat dan perubahan durasi skorsing tidak mengirim email.
+
+> **Perhatian:** selama `MAIL_MAILER=log`, notifikasi tetap tercatat `terkirim` di `notification_logs` padahal mahasiswa tidak menerima apa pun.
+
+**Tes di lokal dengan Mailpit**
+
+Mailpit menampung email di komputer sendiri, tidak mengirimnya ke internet. Di Laragon, programnya ada di folder `bin/mailpit`.
+
+1. Jalankan `mailpit.exe`.
+2. Isi `.env`:
+
+   ```env
+   MAIL_MAILER=smtp
+   MAIL_HOST=127.0.0.1
+   MAIL_PORT=1025
+   ```
+
+3. Hentikan queue worker yang sedang berjalan, lalu jalankan lagi `php artisan queue:work`.
+4. Lakukan salah satu aksi di atas, lalu buka `http://localhost:8025`.
+
+**Memasang di server**
+
+1. Siapkan akun email khusus sistem, bukan akun pribadi, supaya notifikasi tidak bergantung pada satu orang.
+2. Isi `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, dan `MAIL_PASSWORD` sesuai penyedia email.
+3. Ganti `MAIL_FROM_ADDRESS` dan `APP_NAME` dari nilai bawaan, karena keduanya tampil sebagai pengirim email.
+4. Pastikan `queue:work` selalu hidup, misalnya dengan Supervisor. Setiap kali `.env` berubah, jalankan `php artisan config:cache` dan `php artisan queue:restart`.
 
 ## Role dan Hak Akses
 
@@ -92,7 +138,7 @@ Ada 6 role: `mahasiswa`, `staf_akademik`, `kaprodi`, `manit`, `kadep`, `super_ad
 
 ## Alur Bisnis
 
-Alur mengikuti tampilan FE. Kalau alur FE dan backend berbeda, yang diikuti adalah FE.
+Bagian ini menjelaskan proses yudisium dari pembukaan periode sampai berita acara terbit.
 
 **Periode yudisium.** Staf atau super admin membuat periode. Beberapa periode boleh aktif bersamaan asal tanggalnya tidak bertabrakan. Saat periode dibuat, form pendaftaran terbaru otomatis disalin menjadi snapshot (kalau belum ada form, pembuatan ditolak 422) dan draft BA dibuat untuk setiap prodi. Tombol "Buka Periode" di FE selalu membuat periode baru, bukan membuka ulang periode lama. Dashboard dan daftar periode memakai urutan `YudisiumEvent::scopeUrutanUtama()`: periode aktif yang sedang dibuka lebih dulu.
 
@@ -137,6 +183,15 @@ Pengajuan lama yang sudah diganti pendaftaran baru hanya menjadi riwayat dan tid
 
 Dashboard mahasiswa menampilkan proses ini sebagai tracker (`TrackerPengajuanService`).
 
+**Panduan dan dokumen.** Ada lima dokumen PDF, satu file per kategori (`GuideDocument::KATEGORI`). Mengunggah ulang mengganti file lama.
+
+| Kategori | Dilihat oleh | Dikelola oleh |
+| --- | --- | --- |
+| `panduan_pengajuan`, `template_form_pengajuan`, `template_pembatalan_mk_pilihan`, `template_checklist_judul_ta` | Mahasiswa, staf, super admin | Staf dan super admin |
+| `panduan_penggunaan` | Staf, super admin, Kaprodi, Manit, Kadep | Super admin |
+
+Akun dengan role ganda cukup punya salah satu role yang berwenang.
+
 ## Struktur Kode
 
 ```
@@ -180,7 +235,7 @@ php artisan test --compact tests/Feature/PengajuanSubmissionTest.php
 php artisan test --compact --filter=nama_tes
 ```
 
-`.env.testing` harus punya `APP_KEY` sendiri.
+Tes memakai SQLite in-memory (diatur di `phpunit.xml`), jadi tidak menyentuh database MySQL. File `.env.testing` tidak wajib. Kalau dibuat, isi `APP_KEY`-nya dengan `php artisan key:generate --env=testing`.
 
 Konvensi tes:
 
@@ -204,6 +259,12 @@ Hal-hal di bawah ini sengaja dibuat begitu. Jangan diubah tanpa diskusi tim.
 - **Field inti form dikunci.** Field `is_system` (Nama Lengkap, NIM, Program Studi, Dosen Pembimbing, No. WA, link video TA) tidak bisa dihapus, dan atribut di `FormField::ATRIBUT_TERKUNCI` tidak bisa diubah lewat form builder.
 - **Form periode berupa snapshot.** Mengubah form hanya berlaku untuk periode berikutnya. Form milik periode yang sudah berjalan tidak boleh diedit.
 - **BA terbit dikunci total.** Data BA dan data mahasiswa di dalamnya tidak bisa diubah setelah terbit. Data penilaian juga terkunci selama BA sedang dalam proses approval.
+- **Verifikasi awal cukup predikat.** Atribut BA lain (IPK, SKS, dan seterusnya) boleh menyusul di draft BA, tetapi harus lengkap sebelum draft dikirim ke mahasiswa.
+- **Mengubah data mereset konfirmasi.** Selama BA masih draft atau sedang dikembalikan pejabat, staf boleh mengubah data yang sudah dikonfirmasi mahasiswa, tetapi mahasiswa itu harus mengonfirmasi ulang.
+- **Mahasiswa hanya melihat datanya sendiri sebelum BA terbit.** Draft dan pratinjau BA untuk mahasiswa hanya berisi barisnya sendiri. PDF BA yang sudah terbit berisi semua mahasiswa.
+- **NIP dan jam rapat di BA diambil dari data lain.** NIP pejabat berasal dari `nomor_induk` akunnya. NIP (18 angka) diisi super admin di Manajemen Role atau pejabat sendiri di halaman profilnya, dan wajib untuk Kaprodi, Manit, dan Kadep. Tanpa NIP yang valid, BA tidak bisa diajukan, disetujui, atau terbit. Jam rapat diambil dari `tgl_yudisium` periode. Periode lama yang tersimpan tanpa jam tercetak "Pukul 00.00".
+- **Nomor BA diisi staf, satu nomor per prodi.** Prodi yang yudisium di hari yang sama tetap memakai nomor berbeda, dan nomor yang sudah dipakai BA lain ditolak. Nomor boleh menyusul setelah BA diajukan, tetapi Kadep tidak bisa menyetujui BA yang nomornya masih kosong. Setelah terbit, nomor tidak bisa diubah.
+- **Nama file PDF BA dibuat backend.** Formatnya `Berita Acara Yudisium TRIK - 30 Juni 2026.pdf`, dengan tanggal dari `tgl_yudisium`, dan diawali `Draft` kalau belum terbit. FE membacanya dari header `Content-Disposition`.
 - **Tanda tangan di-snapshot saat approve.** File disalin ke `tanda-tangan-snapshots/` supaya BA lama tidak berubah kalau pejabat mengganti tanda tangannya.
 - **Riwayat tidak ikut terhapus.** Menghapus user atau pengajuan tidak menghapus riwayatnya, dan nama pelaku disimpan sebagai snapshot.
 - **Template BA dikunci saat diajukan.** Salinan template disimpan di `berita_acara.template_html`; BA yang sudah diajukan tidak ikut berubah kalau template prodi diedit.
@@ -229,3 +290,8 @@ Provider WhatsApp belum ditentukan, sehingga notifikasi saat ini hanya terkirim 
 ## Pengelola
 
 Tim PMLD 2026 - SIYUDIS
+
+Backend:
+
+- [@mirnanodes](https://github.com/mirnanodes)
+- [@VICKY3824D](https://github.com/VICKY3824D)
