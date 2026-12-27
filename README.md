@@ -146,6 +146,15 @@ Pengajuan lama yang sudah diganti pendaftaran baru hanya menjadi riwayat dan tid
 
 Dashboard mahasiswa menampilkan proses ini sebagai tracker (`TrackerPengajuanService`).
 
+**Panduan dan dokumen.** Ada lima dokumen PDF, satu file per kategori (`GuideDocument::KATEGORI`). Mengunggah ulang mengganti file lama.
+
+| Kategori | Dilihat oleh | Dikelola oleh |
+| --- | --- | --- |
+| `panduan_pengajuan`, `template_form_pengajuan`, `template_pembatalan_mk_pilihan`, `template_checklist_judul_ta` | Mahasiswa, staf, super admin | Staf dan super admin |
+| `panduan_penggunaan` | Staf, super admin, Kaprodi, Manit, Kadep | Super admin |
+
+Akun dengan role ganda cukup punya salah satu role yang berwenang.
+
 ## Struktur Kode
 
 ```
@@ -217,6 +226,8 @@ Hal-hal di bawah ini sengaja dibuat begitu. Jangan diubah tanpa diskusi tim.
 - **Mengubah data mereset konfirmasi.** Selama BA masih draft atau sedang dikembalikan pejabat, staf boleh mengubah data yang sudah dikonfirmasi mahasiswa, tetapi mahasiswa itu harus mengonfirmasi ulang.
 - **Mahasiswa hanya melihat datanya sendiri sebelum BA terbit.** Draft dan pratinjau BA untuk mahasiswa hanya berisi barisnya sendiri. PDF BA yang sudah terbit berisi semua mahasiswa.
 - **NIP dan jam rapat di BA diambil dari data lain.** NIP pejabat berasal dari `nomor_induk` akunnya. NIP (18 angka) diisi super admin di Manajemen Role atau pejabat sendiri di halaman profilnya, dan wajib untuk Kaprodi, Manit, dan Kadep. Tanpa NIP yang valid, BA tidak bisa diajukan, disetujui, atau terbit. Jam rapat diambil dari `tgl_yudisium` periode. Periode lama yang tersimpan tanpa jam tercetak "Pukul 00.00".
+- **Nomor BA diisi staf, satu nomor per prodi.** Prodi yang yudisium di hari yang sama tetap memakai nomor berbeda, dan nomor yang sudah dipakai BA lain ditolak. Nomor boleh menyusul setelah BA diajukan, tetapi Kadep tidak bisa menyetujui BA yang nomornya masih kosong. Setelah terbit, nomor tidak bisa diubah.
+- **Nama file PDF BA dibuat backend.** Formatnya `Berita Acara Yudisium TRIK - 30 Juni 2026.pdf`, dengan tanggal dari `tgl_yudisium`, dan diawali `Draft` kalau belum terbit. FE membacanya dari header `Content-Disposition`.
 - **Tanda tangan di-snapshot saat approve.** File disalin ke `tanda-tangan-snapshots/` supaya BA lama tidak berubah kalau pejabat mengganti tanda tangannya.
 - **Riwayat tidak ikut terhapus.** Menghapus user atau pengajuan tidak menghapus riwayatnya, dan nama pelaku disimpan sebagai snapshot.
 - **Template BA dikunci saat diajukan.** Salinan template disimpan di `berita_acara.template_html`; BA yang sudah diajukan tidak ikut berubah kalau template prodi diedit.
