@@ -77,7 +77,7 @@ Di repo frontend, arahkan `VITE_API_URL` di `.env` ke backend ini: `http://local
 | --- | --- |
 | `GOOGLE_*` | Kredensial OAuth, lihat di atas |
 | `QUEUE_CONNECTION` | Default `database`. Butuh worker yang berjalan |
-| `MAIL_MAILER` | Untuk lokal cukup `log`: email ditulis ke `storage/logs/laravel.log` |
+| `MAIL_MAILER` | Untuk lokal cukup `log`: email ditulis ke `storage/logs/laravel.log`. Lihat [Notifikasi Email](#notifikasi-email) |
 | `NOTIFIKASI_WHATSAPP_ENABLED` | Default `false`. Provider WhatsApp belum ada; lihat [Notifikasi WhatsApp](#notifikasi-whatsapp-belum-selesai) |
 
 **config/siyudis.php**: domain email yang boleh login, batas ukuran dan tipe file upload per jenis (dokumen, tanda tangan, panduan, avatar), dan default jumlah data per halaman.
@@ -88,6 +88,43 @@ Di repo frontend, arahkan `VITE_API_URL` di `.env` ke backend ini: `http://local
 
 - Disk `local` (private): dokumen pengajuan mahasiswa, dokumen panduan, dan PDF BA terbit. Hanya bisa diakses lewat endpoint yang berotorisasi. Nilai field dokumen menyimpan path relatif, bukan URL.
 - Disk `public`: avatar dan tanda tangan pejabat. Butuh `storage:link`.
+
+## Notifikasi Email
+
+Email dikirim otomatis ke mahasiswa saat:
+
+- pengajuannya dikembalikan staf,
+- draft BA dikirim untuk dikonfirmasi,
+- BA terbit,
+- ia diskors atau dikeluarkan dari draft BA karena skorsing, dan
+- skorsingnya dicabut.
+
+Pengembalian BA oleh pejabat dan perubahan durasi skorsing tidak mengirim email.
+
+> **Perhatian:** selama `MAIL_MAILER=log`, notifikasi tetap tercatat `terkirim` di `notification_logs` padahal mahasiswa tidak menerima apa pun.
+
+**Tes di lokal dengan Mailpit**
+
+Mailpit menampung email di komputer sendiri, tidak mengirimnya ke internet. Di Laragon, programnya ada di folder `bin/mailpit`.
+
+1. Jalankan `mailpit.exe`.
+2. Isi `.env`:
+
+   ```env
+   MAIL_MAILER=smtp
+   MAIL_HOST=127.0.0.1
+   MAIL_PORT=1025
+   ```
+
+3. Hentikan queue worker yang sedang berjalan, lalu jalankan lagi `php artisan queue:work`.
+4. Lakukan salah satu aksi di atas, lalu buka `http://localhost:8025`.
+
+**Memasang di server**
+
+1. Siapkan akun email khusus sistem, bukan akun pribadi, supaya notifikasi tidak bergantung pada satu orang.
+2. Isi `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, dan `MAIL_PASSWORD` sesuai penyedia email.
+3. Ganti `MAIL_FROM_ADDRESS` dan `APP_NAME` dari nilai bawaan, karena keduanya tampil sebagai pengirim email.
+4. Pastikan `queue:work` selalu hidup, misalnya dengan Supervisor. Setiap kali `.env` berubah, jalankan `php artisan config:cache` dan `php artisan queue:restart`.
 
 ## Role dan Hak Akses
 
