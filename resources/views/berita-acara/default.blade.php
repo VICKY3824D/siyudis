@@ -11,8 +11,8 @@
         .kop .logo { width: 95px; }
         .kop .logo img { width: 85px; }
         .kop .instansi { font-family: Arial, Helvetica, sans-serif; color: #1F3F8C; line-height: 1.15; }
-        .kop .besar { font-size: 15pt; }
-        .kop .departemen { font-size: 16pt; font-weight: bold; }
+        .kop .besar { font-family: 'Times New Roman', Times, serif; font-size: 14pt; }
+        .kop .departemen { font-family: 'Times New Roman', Times, serif; font-size: 14pt; font-weight: bold; }
         .kop .alamat { font-size: 9pt; }
         .judul { text-align: center; margin: 10px 0 12px 0; }
         .judul h1 { font-size: 13pt; margin: 0; }

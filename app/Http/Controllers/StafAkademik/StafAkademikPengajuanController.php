@@ -309,6 +309,10 @@ class StafAkademikPengajuanController extends Controller
 
             $item->setAttribute('berita_acara_id', $beritaAcara?->id);
             $item->setAttribute('berita_acara_status', $beritaAcara?->status);
+            // Konfigurasi Dokumen dan judul riwayat BA di FE diisi dari nomor, tanggal, dan periode ini
+            $item->setAttribute('nomor_surat', $beritaAcara?->nomor_surat);
+            $item->setAttribute('tanggal_surat', $beritaAcara?->tanggal_surat?->toDateString());
+            $item->setAttribute('periode_berita_acara', $beritaAcara?->periode);
             // FE membaca atribut BA (tabel, Isi Berita Acara, Lihat Draft) dan kolom Predikat Kelulusan
             // (penilaian.predikat_kelulusan) dari field penilaian
             $item->setAttribute('penilaian', [

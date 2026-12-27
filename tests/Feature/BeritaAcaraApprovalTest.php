@@ -85,6 +85,7 @@ beforeEach(function () {
         'program_studi_id' => $this->prodiA->id,
         'diajukan_by' => $this->stafAkademik->id,
         'status' => 'diajukan',
+        'nomor_surat' => '10003/UN1/SV.2.6/DTEDI/PK.04.00/2026',
     ]);
     $this->ba->pengajuan()->attach($this->pengajuan->pluck('id'));
 });
@@ -466,4 +467,74 @@ test('approval di cycle baru terisolasi dari riwayat approval cycle sebelumnya',
     expect($baCycle2->approvals()->where('cycle', 2)->count())->toBe(2)
         ->and(Storage::disk('public')->get($baCycle2->approvalForRole('kaprodi', 2)->signature_path))->toBe('kaprodi-c2')
         ->and(Storage::disk('public')->get($baCycle2->approvalForRole('kaprodi', 1)->signature_path))->toBe('kaprodi-c1');
+});
+
+// --- NIP pejabat ---
+
+test('pejabat tanpa NIP tidak dapat approve dan status berita acara tetap', function (string $role) {
+    $pejabat = ['kaprodi' => $this->kaprodiA, 'manit' => $this->manit, 'kadep' => $this->kadep][$role];
+
+    match ($role) {
+        'kaprodi' => null,
+        'manit' => setujuiKaprodi($this->ba, $this->kaprodiA),
+        'kadep' => setujuiManit($this->ba, $this->kaprodiA, $this->manit),
+    };
+    $statusAwal = $this->ba->fresh()->status;
+    $pejabat->update(['nomor_induk' => 'STAFF-abc12345']);
+
+    $this->actingAs($pejabat, 'sanctum')
+        ->patchJson("/api/{$role}/berita-acara/{$this->ba->id}/approve")
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'NIP Anda belum diisi. Lengkapi NIP di halaman profil atau hubungi super admin sebelum menyetujui.');
+
+    expect($this->ba->fresh()->status)->toBe($statusAwal)
+        ->and($this->ba->fresh()->approvalForRole($role))->toBeNull()
+        ->and(Storage::disk('public')->allFiles('tanda-tangan-snapshots'))->toBe([]);
+})->with(['kaprodi', 'manit', 'kadep']);
+
+test('berita acara tidak terbit kalau NIP pejabat yang sudah menyetujui tidak valid', function (string $role) {
+    setujuiManit($this->ba, $this->kaprodiA, $this->manit);
+    $pejabat = ['kaprodi' => $this->kaprodiA, 'manit' => $this->manit][$role];
+    $pejabat->update(['nomor_induk' => 'STAFF-abc12345']);
+
+    $response = $this->actingAs($this->kadep, 'sanctum')
+        ->patchJson("/api/kadep/berita-acara/{$this->ba->id}/approve")
+        ->assertUnprocessable();
+
+    expect($response->json('message'))->toContain("NIP {$pejabat->nama}")
+        ->and($this->ba->fresh()->status)->toBe('approved_manit')
+        ->and($this->ba->fresh()->terbit_at)->toBeNull();
+})->with(['kaprodi', 'manit']);
+
+// --- Nomor berita acara ---
+
+test('berita acara tanpa nomor ditolak di tahap Kadep dan bisa disetujui setelah nomor diisi', function () {
+    setujuiManit($this->ba, $this->kaprodiA, $this->manit);
+    $this->ba->update(['nomor_surat' => null]);
+
+    $this->actingAs($this->kadep, 'sanctum')
+        ->patchJson("/api/kadep/berita-acara/{$this->ba->id}/approve")
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Berita acara belum bisa terbit karena nomornya belum diisi. Hubungi staf akademik.');
+
+    expect($this->ba->fresh()->status)->toBe('approved_manit')
+        ->and($this->ba->fresh()->approvalForRole('kadep'))->toBeNull();
+
+    $this->actingAs($this->stafAkademik, 'sanctum')
+        ->patchJson("/api/staf-akademik/berita-acara/{$this->ba->id}", ['nomor_surat' => '10001/UN1/SV.2.6/DTEDI/PK.04.00/2026'])
+        ->assertOk();
+
+    $this->actingAs($this->kadep, 'sanctum')
+        ->patchJson("/api/kadep/berita-acara/{$this->ba->id}/approve")
+        ->assertOk();
+
+    expect($this->ba->fresh()->status)->toBe('completed');
+});
+
+test('kaprodi tetap bisa menyetujui berita acara yang nomornya belum diisi', function () {
+    $this->ba->update(['nomor_surat' => null]);
+
+    $this->actingAs($this->kaprodiA, 'sanctum')
+        ->patchJson("/api/kaprodi/berita-acara/{$this->ba->id}/approve")
+        ->assertOk();
 });

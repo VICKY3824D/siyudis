@@ -15,6 +15,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BeritaAcaraPdfController extends Controller
 {
+    /** Tanpa header ini browser menyembunyikan nama file dari FE yang beda domain (CORS). */
+    private const HEADER_NAMA_FILE = ['Access-Control-Expose-Headers' => 'Content-Disposition'];
+
     public function __construct(
         private BeritaAcaraBuilder $builder,
         private PenerbitanBeritaAcaraService $penerbitan,
@@ -76,6 +79,7 @@ class BeritaAcaraPdfController extends Controller
 
             return Storage::disk(PenerbitanBeritaAcaraService::DISK)->download($beritaAcara->pdf_path, $namaFile, [
                 'Content-Type' => 'application/pdf',
+                ...self::HEADER_NAMA_FILE,
             ]);
         }
 
@@ -88,7 +92,8 @@ class BeritaAcaraPdfController extends Controller
 
         return response($this->penerbitan->renderPdf($beritaAcara), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="draft-'.$namaFile.'"',
+            'Content-Disposition' => 'inline; filename="Draft '.$namaFile.'"',
+            ...self::HEADER_NAMA_FILE,
         ]);
     }
 

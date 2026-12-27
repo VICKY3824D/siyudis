@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\YudisiumEvent;
 use App\Services\BeritaAcaraBuilder;
+use App\Services\KonfirmasiBeritaAcaraService;
 
 beforeEach(function () {
     $this->roleMahasiswa = Role::factory()->create(['name' => 'mahasiswa']);
@@ -291,4 +292,29 @@ test('template BA dikunci saat diajukan ke Kaprodi; BA yang ditolak kembali mema
     $this->beritaAcara->update(['status' => 'ditolak']);
 
     expect($builder->build($this->beritaAcara->fresh()))->toContain('Template baru');
+});
+
+test('BA tidak bisa dikirim ke Kaprodi kalau NIP pejabat pengesah belum diisi', function () {
+    $roleKaprodi = Role::factory()->create(['name' => 'kaprodi']);
+    $kaprodi = User::factory()->create(['role_id' => $roleKaprodi->id, 'program_studi_id' => $this->prodi->id, 'nama' => 'Budi', 'nomor_induk' => 'STAFF-budi1234']);
+    User::factory()->create(['role_id' => $roleKaprodi->id, 'program_studi_id' => ProgramStudi::factory()->create()->id, 'nama' => 'Prodi Lain', 'nomor_induk' => 'STAFF-lain1234']);
+    User::factory()->create(['role_id' => Role::factory()->create(['name' => 'manit'])->id, 'nama' => 'Sari']);
+    $kadep = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'kadep'])->id, 'nama' => 'Tono', 'nomor_induk' => 'tono']);
+    kirimDraft();
+    $this->actingAs($this->mahasiswa, 'sanctum')->postJson('/api/pengajuan/me/berita-acara/konfirmasi')->assertOk();
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan")
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Berita acara belum bisa dikirim ke Kaprodi. NIP belum diisi untuk Budi (Kaprodi), Tono (Kadep). Hubungi super admin.');
+
+    expect($this->beritaAcara->fresh()->status)->toBe('draft')
+        ->and(app(KonfirmasiBeritaAcaraService::class)->siapDiajukan($this->beritaAcara->fresh()))->toBeFalse();
+
+    $kaprodi->update(['nomor_induk' => '198212222016101001']);
+    $kadep->update(['nomor_induk' => '198212222016101002']);
+
+    $this->actingAs($this->staf, 'sanctum')
+        ->postJson("/api/staf-akademik/berita-acara/{$this->beritaAcara->id}/ajukan")
+        ->assertOk();
 });

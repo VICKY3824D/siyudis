@@ -77,6 +77,7 @@ test('BA terbit mengirim notifikasi ke tiap mahasiswa (GLB-08)', function () {
         'program_studi_id' => $this->prodi->id,
         'diajukan_by' => $this->staf->id,
         'status' => 'approved_manit',
+        'nomor_surat' => '10003/UN1/SV.2.6/DTEDI/PK.04.00/2026',
     ]);
     $ba->pengajuan()->attach($this->pengajuan->id);
     BeritaAcaraApproval::factory()->create(['berita_acara_id' => $ba->id, 'role' => 'manit', 'user_id' => $this->staf->id]);

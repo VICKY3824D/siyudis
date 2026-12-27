@@ -50,6 +50,8 @@ class BeritaAcaraApprovalService
     {
         return $this->transition($beritaAcara, function (BeritaAcara $ba) use ($user, $role) {
             $this->ensureStatus($ba, self::TAHAP[$role]['menunggu'], 'di-approve '.ucfirst($role));
+            $this->ensureNip($ba, $user, $role);
+            $this->ensureNomor($ba, $role);
             $this->recordApproval($ba, $user, $role);
 
             $ba->status = self::TAHAP[$role]['berikutnya'];
@@ -177,6 +179,40 @@ class BeritaAcaraApprovalService
         ]);
 
         $ba->unsetRelation('approvals');
+    }
+
+    /**
+     * NIP dicetak di BA, jadi pejabat tanpa NIP tidak bisa mengesahkan. Di tahap Kadep, NIP
+     * Kaprodi dan Manit dicek lagi karena BA langsung terbit.
+     */
+    private function ensureNip(BeritaAcara $ba, User $user, string $role): void
+    {
+        if (! $user->punyaNip()) {
+            throw new ApprovalException('NIP Anda belum diisi. Lengkapi NIP di halaman profil atau hubungi super admin sebelum menyetujui.', 422);
+        }
+
+        if (self::TAHAP[$role]['berikutnya'] !== self::COMPLETED) {
+            return;
+        }
+
+        foreach (['kaprodi', 'manit'] as $roleSebelumnya) {
+            $approval = $ba->approvalForRole($roleSebelumnya);
+
+            if ($approval && ! $approval->user?->punyaNip()) {
+                throw new ApprovalException("Berita acara belum bisa terbit karena NIP {$approval->approver_nama} (".ucfirst($roleSebelumnya).') belum diisi. Hubungi super admin.', 422);
+            }
+        }
+    }
+
+    /**
+     * Nomor dicetak di BA dan dikunci setelah terbit. Dicek di tahap Kadep, bukan saat diajukan,
+     * karena FE menyimpan nomor sesudah BA diajukan.
+     */
+    private function ensureNomor(BeritaAcara $ba, string $role): void
+    {
+        if (self::TAHAP[$role]['berikutnya'] === self::COMPLETED && blank($ba->nomor_surat)) {
+            throw new ApprovalException('Berita acara belum bisa terbit karena nomornya belum diisi. Hubungi staf akademik.', 422);
+        }
     }
 
     private function ensureSignature(User $user): TandaTangan

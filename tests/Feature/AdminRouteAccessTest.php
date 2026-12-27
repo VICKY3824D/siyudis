@@ -191,6 +191,7 @@ test('super_admin can access POST admin routes', function () {
             'email' => 'test@example.com',
             'role_id' => $kaprodiRole->id,
             'program_studi_id' => $prodi->id,
+            'nomor_induk' => '198212222016101001',
         ],
     ];
 

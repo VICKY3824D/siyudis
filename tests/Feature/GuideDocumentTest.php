@@ -47,6 +47,17 @@ test('hanya super admin yang bisa mengunggah panduan penggunaan (SA-10)', functi
     unggahPanduan($this->user['super_admin'], 'panduan_penggunaan')->assertCreated();
 });
 
+test('staf yang merangkap super admin bisa mengunggah dan menghapus panduan penggunaan', function () {
+    $staf = $this->user['staf_akademik'];
+    $staf->roles()->attach($this->user['super_admin']->role_id);
+
+    unggahPanduan($staf, 'panduan_penggunaan')->assertCreated();
+
+    $this->actingAs($staf, 'sanctum')
+        ->deleteJson('/api/panduan/'.GuideDocument::sole()->id)
+        ->assertNoContent();
+});
+
 test('mahasiswa tidak bisa mengunggah dan file selain PDF ditolak', function () {
     unggahPanduan($this->user['mahasiswa'], 'panduan_pengajuan')->assertForbidden();
 

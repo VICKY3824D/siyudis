@@ -25,7 +25,7 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'nomor_induk' => fake()->unique()->numerify('##########'),
+            'nomor_induk' => fake()->unique()->numerify('##################'),
             'nama' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'password' => static::$password ??= Hash::make('password'),

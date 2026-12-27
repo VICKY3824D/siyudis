@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateProfileRequest;
+use App\Services\PencatatRiwayat;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 class ProfileController extends Controller
 {
+    public function __construct(private PencatatRiwayat $pencatat) {}
+
     /**
      * Tampilkan profil user yang sedang login.
      */
@@ -59,7 +62,21 @@ class ProfileController extends Controller
             unset($validated['program_studi_id']);
         }
 
+        $nomorIndukLama = $user->nomor_induk;
         $user->update($validated);
+
+        // NIP pejabat dicetak di berita acara, jadi perubahannya dicatat
+        if ($user->isPejabat() && $user->nomor_induk !== $nomorIndukLama) {
+            $this->pencatat->catat(
+                $user,
+                'akun',
+                'perubahan_data',
+                $user,
+                "NIP {$user->nama} diubah",
+                null,
+                ['nomor_induk' => ['lama' => $nomorIndukLama, 'baru' => $user->nomor_induk]],
+            );
+        }
 
         return response()->json([
             'status' => 'success',

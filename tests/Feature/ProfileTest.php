@@ -2,6 +2,7 @@
 
 use App\Models\PengajuanYudisium;
 use App\Models\ProgramStudi;
+use App\Models\RiwayatPerubahan;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\YudisiumEvent;
@@ -287,4 +288,33 @@ test('role_id cannot be modified via profile update endpoint', function () {
     $response->assertOk();
     $this->user->refresh();
     expect($this->user->role_id)->toBe($this->roleMahasiswa->id);
+});
+
+test('pejabat melengkapi NIP di profilnya dan perubahannya tercatat di riwayat', function () {
+    $kadep = User::factory()->create([
+        'role_id' => Role::factory()->create(['name' => 'kadep'])->id,
+        'nomor_induk' => 'STAFF-abc12345',
+    ]);
+    Sanctum::actingAs($kadep);
+
+    $this->putJson('/api/profile', ['name' => $kadep->nama, 'nomor_induk' => '19821222 201610 1 001'])
+        ->assertOk()
+        ->assertJsonPath('data.nomor_induk', '198212222016101001');
+
+    $riwayat = RiwayatPerubahan::where('target_user_id', $kadep->id)->sole();
+
+    expect($riwayat->ringkasan)->toBe("NIP {$kadep->nama} diubah")
+        ->and($riwayat->detail()->sole()->nilai_baru)->toBe('198212222016101001');
+});
+
+test('NIP pejabat yang bukan 18 angka ditolak 422 di profil', function () {
+    $kadep = User::factory()->create(['role_id' => Role::factory()->create(['name' => 'kadep'])->id]);
+    $nipLama = $kadep->nomor_induk;
+    Sanctum::actingAs($kadep);
+
+    $this->putJson('/api/profile', ['name' => $kadep->nama, 'nomor_induk' => '19821222'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['nomor_induk' => 'NIP harus terdiri dari 18 angka.']);
+
+    expect($kadep->fresh()->nomor_induk)->toBe($nipLama);
 });
