@@ -469,6 +469,27 @@ test('approval di cycle baru terisolasi dari riwayat approval cycle sebelumnya',
         ->and(Storage::disk('public')->get($baCycle2->approvalForRole('kaprodi', 1)->signature_path))->toBe('kaprodi-c1');
 });
 
+test('daftar berita acara pejabat menyertakan tanggal persetujuan role, bukan tanggal BA terakhir diubah', function (string $role) {
+    $pejabat = ['kaprodi' => $this->kaprodiA, 'manit' => $this->manit, 'kadep' => $this->kadep][$role];
+
+    $this->travelTo('2026-11-03 09:00:00');
+    setujuiRole($this->ba, $pejabat, $role);
+    $tanggalSetuju = now()->toJSON();
+
+    $this->travelTo('2026-11-20 09:00:00');
+    $this->ba->update(['status' => 'completed']);
+
+    $this->actingAs($pejabat, 'sanctum')
+        ->getJson("/api/{$role}/berita-acara?status=completed")
+        ->assertOk()
+        ->assertJsonCount(1, 'data.data.0.approvals')
+        ->assertJsonPath('data.data.0.approvals.0.role', $role)
+        ->assertJsonPath('data.data.0.approvals.0.status', 'approved')
+        ->assertJsonPath('data.data.0.approvals.0.cycle', 1)
+        ->assertJsonPath('data.data.0.approvals.0.acted_at', $tanggalSetuju)
+        ->assertJsonMissingPath('data.data.0.approvals.0.signature_path');
+})->with(['kaprodi', 'manit', 'kadep']);
+
 // --- NIP pejabat ---
 
 test('pejabat tanpa NIP tidak dapat approve dan status berita acara tetap', function (string $role) {

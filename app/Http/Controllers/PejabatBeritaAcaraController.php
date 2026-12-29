@@ -38,7 +38,12 @@ abstract class PejabatBeritaAcaraController extends Controller
             $status = $this->statusMenunggu();
         }
 
-        $query = BeritaAcara::with(['programStudi', 'yudisiumEvent'])
+        // Riwayat FE membaca tanggal persetujuan tiap role dari approvals[].acted_at
+        $query = BeritaAcara::with([
+            'programStudi',
+            'yudisiumEvent',
+            'approvals:id,berita_acara_id,cycle,role,status,approver_nama,acted_at',
+        ])
             ->withCount('pengajuan')
             ->where('status', $status);
 
